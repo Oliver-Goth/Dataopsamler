@@ -1,0 +1,13 @@
+# Grafana — auto-provision dashboards from JSON files
+apiVersion: 1
+
+providers:
+  - name: "IoT Platform"
+    orgId: 1
+    folder: "IoT Platform"
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

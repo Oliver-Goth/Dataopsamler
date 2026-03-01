@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+target/
+device/target/
+.next/
+out/
+__pycache__/
+*.pyc
+*.pyo
+
+# Environment
+.env
+.env.local
+.env.production
+
+# IDE
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker volumes
+postgres_data/
+
+# Python
+*.egg-info/
+dist/
+build/
+venv/
+.venv/

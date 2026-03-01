@@ -1,0 +1,174 @@
+version: "3.9"
+
+# ═══════════════════════════════════════════════════════════════
+# IoT Platform — Production Docker Compose
+# ═══════════════════════════════════════════════════════════════
+#
+# Architecture:
+#   Device → Gateway (HTTPS) → Backend API → PostgreSQL
+#   Dashboard → Gateway (HTTPS) → Backend API → PostgreSQL
+#
+# Only the gateway exposes external ports.
+# All other services communicate via internal Docker networks.
+# ═══════════════════════════════════════════════════════════════
+
+services:
+  # ─────────────────────────────────────────────
+  # Gateway — NGINX reverse proxy (ONLY external entry point)
+  # ─────────────────────────────────────────────
+  gateway:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile
+      args:
+        MONITORING_USER: ${MONITORING_USER:-admin}
+        MONITORING_PASSWORD: ${MONITORING_PASSWORD:-monitoring}
+    container_name: iot-gateway
+    ports:
+      - "80:80"      # HTTP → redirect to HTTPS
+      - "443:443"    # HTTPS — sole external entry point
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - frontend_net
+      - backend_net
+      - monitoring_net
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────
+  # Backend API (internal only — no exposed ports)
+  # ─────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: iot-backend
+    # NO ports: — backend is only accessible via gateway on internal network
+    expose:
+      - "8000"
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://iot_user:${POSTGRES_PASSWORD:-iot_dev_password}@postgres:5432/iot_platform
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/api/v1/health')"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  # ─────────────────────────────────────────────
+  # PostgreSQL Database (internal only)
+  # ─────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: iot-postgres
+    # NO ports: — database not exposed externally
+    expose:
+      - "5432"
+    environment:
+      POSTGRES_USER: iot_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iot_dev_password}
+      POSTGRES_DB: iot_platform
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iot_user -d iot_platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend_net
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────
+  # Prometheus (internal only — scraped via backend_net)
+  # ─────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: iot-prometheus
+    # NO ports: — accessible through gateway at /monitoring/prometheus
+    expose:
+      - "9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    networks:
+      - backend_net
+      - monitoring_net
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────
+  # NGINX Prometheus Exporter (scrapes gateway stub_status)
+  # ─────────────────────────────────────────────
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.1
+    container_name: iot-nginx-exporter
+    expose:
+      - "9113"
+    command:
+      - "-nginx.scrape-uri=http://gateway/nginx_status"
+    depends_on:
+      - gateway
+    networks:
+      - monitoring_net
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────
+  # Grafana (internal — exposed on dev port 3001 optionally)
+  # ─────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: iot-grafana
+    expose:
+      - "3000"
+    ports:
+      # Dev-only direct access; remove in production
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/monitoring/grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - monitoring_net
+    restart: unless-stopped
+
+# ─────────────────────────────────────────────
+# Networks — isolate traffic layers
+# ─────────────────────────────────────────────
+networks:
+  frontend_net:
+    driver: bridge
+  backend_net:
+    driver: bridge
+    internal: true    # No external access
+  monitoring_net:
+    driver: bridge
+    internal: true    # No external access
+
+# ─────────────────────────────────────────────
+# Persistent volumes
+# ─────────────────────────────────────────────
+volumes:
+  postgres_data:
+  prometheus_data:
+  grafana_data:

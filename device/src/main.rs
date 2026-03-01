@@ -1,0 +1,114 @@
+//! # Electricity Meter Reader Application
+//!
+//! Main entry point for the Carlo Gavazzi EM340 electricity meter reader.
+//! This application connects to a 3-phase electricity meter via RS485 serial
+//! communication and continuously reads power measurements using MODBUS RTU protocol.
+//!
+//! ## Features
+//! - Auto-detection of meter slave ID
+//! - Real-time reading of energy, power, voltage, current, and frequency
+//! - Support for both EM and ET series meters
+//! - Categorized display of system variables
+//! - Test mode for development without hardware
+//! - API client for sending readings to the backend
+//!
+//! ## Usage
+//! - Normal mode: `cargo run`
+//! - Test mode: `TEST_MODE=1 cargo run`
+//!
+//! ## Configuration
+//! All settings are loaded from environment variables (see `.env.example`).
+//!
+//! ## Project Structure
+//! - `config/`: Application configuration from env vars
+//! - `api/`: Backend API client
+//! - `core/`: Core application logic and error handling
+//! - `protocol/`: Communication protocol and data models
+//! - `io/`: RS485 serial communication
+//! - `utils/`: Utility functions (reserved for future use)
+
+mod api;
+mod config;
+mod core;
+mod io;
+mod protocol;
+
+use config::AppConfig;
+use tracing::{error, info, warn};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Load .env file if present
+    dotenvy::dotenv().ok();
+
+    // Load configuration from environment
+    let config = AppConfig::from_env();
+
+    // Initialize tracing
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
+        .init();
+
+    info!("Starting Electricity Reader Application");
+    info!("Device ID: {}", config.device_id);
+    info!("API Base URL: {}", config.api_base_url);
+
+    // Check if test mode is enabled
+    if config.test_mode {
+        warn!("Running in TEST MODE with simulated meter responses");
+        if let Err(e) = core::reader::test_read_electricity_data().await {
+            error!("Error in test mode: {}", e);
+        }
+        return Ok(());
+    }
+
+    // Determine serial port
+    let port_name = if let Some(ref port) = config.serial_port {
+        port.clone()
+    } else {
+        // Auto-detect: list available serial ports
+        let ports = serialport::available_ports().map_err(|e| {
+            error!("Failed to list available ports: {}", e);
+            e
+        })?;
+
+        if ports.is_empty() {
+            error!("No serial ports available. Set SERIAL_PORT in .env");
+            return Ok(());
+        }
+
+        info!("Available serial ports:");
+        for port in &ports {
+            info!("  - {}", port.port_name);
+        }
+
+        ports.first().unwrap().port_name.clone()
+    };
+
+    // Connect and start reading
+    match io::SerialConnection::new(&port_name).await {
+        Ok(connection) => {
+            info!("Connected to {}", port_name);
+            info!("Using MODBUS RTU");
+            info!("Reading: Energy (0x0034), Power (0x0028), Voltage (0x0000), Current (0x000C)");
+
+            // Create API client for sending data to the backend
+            let api_client = api::ApiClient::new(&config);
+
+            // Start reading from the electricity meter
+            if let Err(e) =
+                core::reader::read_electricity_data(connection, &api_client, &config).await
+            {
+                error!("Error reading electricity data: {}", e);
+            }
+        }
+        Err(e) => {
+            error!("Failed to connect to port {}: {}", port_name, e);
+        }
+    }
+
+    Ok(())
+}

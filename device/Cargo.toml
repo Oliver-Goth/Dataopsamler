@@ -1,0 +1,24 @@
+[package]
+name = "electricity_reader"
+version = "0.2.0"
+edition = "2021"
+description = "Carlo Gavazzi EM340 electricity meter reader for Raspberry Pi via RS485/MODBUS RTU"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+serialport = "4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+thiserror = "1"
+anyhow = "1"
+bytes = "1"
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.11", features = ["json", "rustls-tls"], default-features = false }
+dotenvy = "0.15"
+
+[profile.release]
+opt-level = "z"    # Optimize for size on embedded targets
+strip = true
+lto = true
