@@ -107,6 +107,7 @@ pub fn read_int32_register(
 }
 
 /// Read a 16-bit integer register from the meter (single word)
+#[allow(dead_code)]
 pub fn read_int16_register(
     connection: &mut SerialConnection,
     slave_id: u8,

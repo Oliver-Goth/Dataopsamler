@@ -3,4 +3,5 @@
 //! Commented-out example implementations for various electricity meter
 //! communication protocols. See modbus.rs for the active implementation.
 
-pub fn dummy() {}
+// Placeholder module for reference protocol implementations.
+// See modbus.rs for the active implementation.
