@@ -83,9 +83,7 @@ impl SerialConnection {
 
     /// Flush the serial port
     pub fn flush(&mut self) -> Result<()> {
-        self.port
-            .flush()
-            .map_err(ElectricityReaderError::IoError)
+        self.port.flush().map_err(ElectricityReaderError::IoError)
     }
 
     /// Send a modbus query and read response
