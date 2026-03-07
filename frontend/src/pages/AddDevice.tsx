@@ -50,8 +50,8 @@ export default function AddDevice() {
 
       <h1 style={{ marginTop: '1rem' }}>Add Device</h1>
       <p style={{ color: '#666', lineHeight: 1.6 }}>
-        Generate a one-time registration code, then enter it in the installer running on
-        your Raspberry Pi. The code is valid for <strong>10 minutes</strong>.
+        Generate a one-time registration code, then enter it in the installer running on your
+        Raspberry Pi. The code is valid for <strong>10 minutes</strong>.
       </p>
 
       {!code ? (
@@ -81,9 +81,7 @@ export default function AddDevice() {
             textAlign: 'center',
           }}
         >
-          <p style={{ margin: 0, color: '#666', fontSize: '0.875rem' }}>
-            Registration Code
-          </p>
+          <p style={{ margin: 0, color: '#666', fontSize: '0.875rem' }}>Registration Code</p>
           <p
             style={{
               margin: '0.5rem 0',
@@ -103,18 +101,23 @@ export default function AddDevice() {
         </div>
       )}
 
-      {error && (
-        <p style={{ color: '#e00', marginTop: '1rem' }}>{error}</p>
-      )}
+      {error && <p style={{ color: '#e00', marginTop: '1rem' }}>{error}</p>}
 
-      <section style={{ marginTop: '2rem', padding: '1.5rem', background: '#f9f9f9', borderRadius: '8px' }}>
+      <section
+        style={{ marginTop: '2rem', padding: '1.5rem', background: '#f9f9f9', borderRadius: '8px' }}
+      >
         <h3 style={{ margin: '0 0 0.5rem' }}>How to use</h3>
         <ol style={{ lineHeight: 1.8, color: '#444', paddingLeft: '1.25rem' }}>
-          <li>Click <strong>Generate Registration Code</strong> above.</li>
           <li>
-            On your Raspberry Pi, run:<br />
+            Click <strong>Generate Registration Code</strong> above.
+          </li>
+          <li>
+            On your Raspberry Pi, run:
+            <br />
             <code style={{ background: '#eee', padding: '2px 6px', borderRadius: 4 }}>
-              curl -sSL https://github.com/Oliver-Goth/Dataopsamler/releases/latest/download/install.sh | sudo bash
+              curl -sSL
+              https://github.com/Oliver-Goth/Dataopsamler/releases/latest/download/install.sh | sudo
+              bash
             </code>
           </li>
           <li>When prompted, enter the registration code shown above.</li>
