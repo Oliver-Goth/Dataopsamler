@@ -69,15 +69,15 @@ jobs:
           sudo dpkg --add-architecture arm64
           # Restrict existing sources to amd64 — handles traditional format
           if [ -f /etc/apt/sources.list ]; then
-            sudo sed -i 's/^deb /deb [arch=amd64] /' /etc/apt/sources.list
+            sudo sed -i '/\[arch=/!s/^deb /deb [arch=amd64] /' /etc/apt/sources.list
           fi
           # Handle DEB822 format (Ubuntu 24.04+)
           for f in /etc/apt/sources.list.d/*.sources; do
             [ -f "$f" ] && sudo sed -i '/^Types:/a Architectures: amd64' "$f"
           done
-          # Handle traditional .list files in sources.list.d
+          # Handle traditional .list files in sources.list.d (skip lines already arch-pinned)
           for f in /etc/apt/sources.list.d/*.list; do
-            [ -f "$f" ] && sudo sed -i 's/^deb /deb [arch=amd64] /' "$f"
+            [ -f "$f" ] && sudo sed -i '/\[arch=/!s/^deb /deb [arch=amd64] /' "$f"
           done
           # Add arm64 sources (main, updates, AND security) via ports.ubuntu.com
           CODENAME=$(lsb_release -cs)
