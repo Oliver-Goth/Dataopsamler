@@ -6,8 +6,9 @@ Covers:
 - Token subject extraction
 """
 
-import pytest
 from datetime import timedelta
+
+import pytest
 
 from app.core.security import create_access_token, verify_token
 
@@ -30,9 +31,7 @@ class TestCreateAccessToken:
 
     @pytest.mark.unit
     def test_custom_expiration(self):
-        token = create_access_token(
-            subject="short-lived", expires_delta=timedelta(seconds=5)
-        )
+        token = create_access_token(subject="short-lived", expires_delta=timedelta(seconds=5))
         data = verify_token(token)
         assert data is not None
         assert data.sub == "short-lived"
@@ -60,9 +59,7 @@ class TestVerifyToken:
 
     @pytest.mark.unit
     def test_expired_token(self):
-        token = create_access_token(
-            subject="expired-user", expires_delta=timedelta(seconds=-10)
-        )
+        token = create_access_token(subject="expired-user", expires_delta=timedelta(seconds=-10))
         result = verify_token(token)
         assert result is None
 

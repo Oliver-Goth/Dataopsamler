@@ -38,7 +38,8 @@ use tracing::{error, info, warn};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Load .env file if present
+    // Load config in order: system (/etc/iot-device/config.env) → local (.env) → env vars
+    config::load_system_config();
     dotenvy::dotenv().ok();
 
     // Load configuration from environment

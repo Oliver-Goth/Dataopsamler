@@ -32,6 +32,6 @@ EXPOSE 80 443
 
 # Health check
 HEALTHCHECK --interval=15s --timeout=5s --start-period=5s --retries=3 \
-    CMD wget --no-check-certificate -qO- https://localhost/health || exit 1
+    CMD wget --no-check-certificate -qO- https://127.0.0.1/health || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]

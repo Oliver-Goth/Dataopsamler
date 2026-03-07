@@ -3,9 +3,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app
 from app.core.config import settings
 from app.core.security import create_access_token
+from app.main import app
 
 
 @pytest.fixture()

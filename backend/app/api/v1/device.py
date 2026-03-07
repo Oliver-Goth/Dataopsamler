@@ -1,18 +1,17 @@
 """Device data endpoints — receive and query meter readings."""
 
-from typing import List, Optional
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import verify_api_key, get_current_user
-from app.models.device import DeviceDataIn, DeviceDataOut
+from app.api.deps import get_current_user, verify_api_key
 from app.core.metrics import DEVICE_DATA_INGESTED
+from app.models.device import DeviceDataIn, DeviceDataOut
 
 router = APIRouter()
 
 # In-memory store (replace with database in production)
-_readings: List[dict] = []
+_readings: list[dict] = []
 
 
 @router.post("/data", response_model=DeviceDataOut, status_code=201)
@@ -31,9 +30,9 @@ async def receive_device_data(
     return DeviceDataOut(**record)
 
 
-@router.get("/data", response_model=List[DeviceDataOut])
+@router.get("/data", response_model=list[DeviceDataOut])
 async def get_device_data(
-    device_id: Optional[str] = Query(None, description="Filter by device ID"),
+    device_id: str | None = Query(None, description="Filter by device ID"),
     limit: int = Query(50, ge=1, le=500),
     _user: str = Depends(get_current_user),
 ):

@@ -21,7 +21,7 @@ use crate::api::ApiClient;
 use crate::config::AppConfig;
 use crate::core::error::Result;
 use crate::io::SerialConnection;
-use crate::protocol::modbus::{read_int32_register};
+use crate::protocol::modbus::read_int32_register;
 use crate::protocol::models::*;
 use std::time::Duration;
 use tracing::{info, warn};

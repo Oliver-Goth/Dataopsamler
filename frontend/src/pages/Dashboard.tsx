@@ -26,8 +26,8 @@ export default function Dashboard() {
 
       <button
         onClick={() => {
-          localStorage.removeItem('access_token')
-          window.location.href = '/login'
+          localStorage.removeItem('access_token');
+          window.location.href = '/login';
         }}
         style={{
           marginTop: '2rem',
@@ -41,5 +41,5 @@ export default function Dashboard() {
         Logout
       </button>
     </main>
-  )
+  );
 }

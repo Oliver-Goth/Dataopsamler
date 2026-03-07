@@ -1,7 +1,6 @@
 """Application settings loaded from environment variables."""
 
 from pydantic_settings import BaseSettings
-from typing import List
 
 
 class Settings(BaseSettings):
@@ -24,7 +23,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://iot_user:iot_password@localhost:5432/iot_platform"
 
     # CORS
-    CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:8000"]
+    CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost:8000"]
 
     class Config:
         env_file = ".env"

@@ -1,24 +1,24 @@
-import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { apiService } from '@/services/api'
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { apiService } from '@/services/api';
 
 export default function Login() {
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
-  const navigate = useNavigate()
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const navigate = useNavigate();
 
   const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault()
-    setError('')
+    e.preventDefault();
+    setError('');
     try {
-      const token = await apiService.login(username, password)
-      localStorage.setItem('access_token', token.access_token)
-      navigate('/')
+      const token = await apiService.login(username, password);
+      localStorage.setItem('access_token', token.access_token);
+      navigate('/');
     } catch {
-      setError('Invalid credentials')
+      setError('Invalid credentials');
     }
-  }
+  };
 
   return (
     <main
@@ -44,9 +44,7 @@ export default function Login() {
       >
         <h1 style={{ textAlign: 'center' }}>Login</h1>
 
-        {error && (
-          <p style={{ color: 'red', textAlign: 'center' }}>{error}</p>
-        )}
+        {error && <p style={{ color: 'red', textAlign: 'center' }}>{error}</p>}
 
         <input
           type="text"
@@ -88,5 +86,5 @@ export default function Login() {
         </button>
       </form>
     </main>
-  )
+  );
 }

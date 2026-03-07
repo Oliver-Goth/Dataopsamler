@@ -1,6 +1,5 @@
 """Pydantic schemas for device data payloads."""
 
-from typing import Optional
 from pydantic import BaseModel
 
 
@@ -23,14 +22,14 @@ class DeviceDataIn(BaseModel):
     voltage_l3_l1: float
     phase_l1_voltage: float
     phase_l1_current: float
-    et_current_neutral: Optional[float] = None
-    et_run_hours: Optional[float] = None
+    et_current_neutral: float | None = None
+    et_run_hours: float | None = None
 
 
 class DeviceDataOut(DeviceDataIn):
     """Response returned after storing a device reading."""
 
-    received_at: Optional[str] = None
+    received_at: str | None = None
 
 
 class TokenResponse(BaseModel):

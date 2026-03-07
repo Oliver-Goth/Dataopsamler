@@ -105,7 +105,67 @@ Services available:
 | Grafana | http://localhost:3001 | Dev direct access (admin/admin) |
 | Prometheus | https://localhost/monitoring/prometheus| Basic auth (admin/monitoring) |
 
-### 3. Run device (on Raspberry Pi or in test mode)
+### 3. Install device (on Raspberry Pi)
+
+The device ships as a single ARM64 binary with a guided terminal installer.
+
+**One-line install (from GitHub):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Oliver-Goth/Dataopsamler/main/device/install.sh | sudo bash
+```
+
+**Or download from CI artifacts:**
+
+```bash
+# Download binary + installer from GitHub Actions
+gh run download --repo Oliver-Goth/Dataopsamler --name device-arm64 --dir ./iot-install
+cd iot-install
+chmod +x install.sh
+sudo ./install.sh
+```
+
+The installer will guide you through:
+
+| Step                 | What it asks                                           |
+| -------------------- | ------------------------------------------------------ |
+| 1. Install directory | Where to place the binary (default: `/opt/iot-device`) |
+| 2. Download binary   | Auto-downloads from GitHub Releases or Actions         |
+| 3a. Device identity  | Device name (required) + description (optional)        |
+| 3b. Authentication   | API key (shared secret matching backend) + API URL     |
+| 3c. Network          | WiFi (SSID + password) or Ethernet (auto-detect)       |
+| 3d. Serial port      | RS485 adapter path + baud rate + reading interval      |
+| 4. Finalize          | Writes config, creates systemd service, tests API      |
+
+Config is stored securely:
+
+```
+/etc/iot-device/config.env   (mode 600, root-only)
+```
+
+Contents:
+
+```env
+DEVICE_ID=...
+API_BASE_URL=https://your-server/api
+API_KEY=...
+SERIAL_PORT=/dev/ttyUSB0
+SERIAL_BAUD_RATE=9600
+READING_INTERVAL=5
+RUST_LOG=info
+```
+
+After installation:
+
+```bash
+sudo systemctl start iot-device     # Start the service
+sudo journalctl -u iot-device -f    # Live logs
+sudo cat /etc/iot-device/config.env # View config
+```
+
+The installer self-deletes after confirming everything is installed.
+
+### 3b. Run device in dev mode (no hardware)
 
 ```bash
 cd device
@@ -123,8 +183,8 @@ cargo run --release
 
 ```bash
 cd frontend
-npm install
-npm run dev
+pnpm install
+pnpm run dev
 ```
 
 ---

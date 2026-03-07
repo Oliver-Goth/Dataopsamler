@@ -2,8 +2,8 @@
 
 from fastapi import APIRouter
 
-from app.api.v1.device import router as device_router
 from app.api.v1.auth import router as auth_router
+from app.api.v1.device import router as device_router
 
 api_v1_router = APIRouter()
 

@@ -10,10 +10,8 @@ Covers:
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.config import settings
-
-
 # ── POST /api/v1/device/data ──────────────────────────────────
+
 
 class TestReceiveDeviceData:
     """Tests for the device data ingest endpoint."""
@@ -59,7 +57,9 @@ class TestReceiveDeviceData:
         assert response.status_code == 422
 
     @pytest.mark.unit
-    def test_optional_fields_default_to_none(self, client: TestClient, api_key: str, device_payload: dict):
+    def test_optional_fields_default_to_none(
+        self, client: TestClient, api_key: str, device_payload: dict
+    ):
         """Optional fields (et_current_neutral, et_run_hours) default to None."""
         response = client.post(
             "/api/v1/device/data",
@@ -73,6 +73,7 @@ class TestReceiveDeviceData:
 
 
 # ── GET /api/v1/device/data ───────────────────────────────────
+
 
 class TestGetDeviceData:
     """Tests for the device data query endpoint."""

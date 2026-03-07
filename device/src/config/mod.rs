@@ -1,9 +1,34 @@
 //! # Configuration Module
 //!
-//! Loads device configuration from environment variables (with `.env` file support).
+//! Loads device configuration from environment variables.
+//!
+//! Config loading order (later sources override earlier ones):
+//!   1. `/etc/iot-device/config.env` — system-wide config written by the installer (mode 600)
+//!   2. `.env` file in the working directory — local developer overrides
+//!   3. Environment variables — runtime / systemd overrides
+//!
 //! All secrets and connection parameters are externalized — no hardcoded values.
 
 use std::env;
+use std::path::Path;
+
+/// System-wide configuration path written by the installer.
+pub const SYSTEM_CONFIG_PATH: &str = "/etc/iot-device/config.env";
+
+/// Load the system-wide config file if it exists.
+/// This should be called before `dotenvy::dotenv()` so that
+/// the local `.env` can override system defaults.
+pub fn load_system_config() {
+    let path = Path::new(SYSTEM_CONFIG_PATH);
+    if path.exists() {
+        // dotenvy::from_path does NOT override already-set env vars,
+        // so we call it first (system defaults), then .env (dev overrides),
+        // and real env vars always win.
+        if let Err(e) = dotenvy::from_path(path) {
+            eprintln!("[WARN] Failed to load {}: {}", SYSTEM_CONFIG_PATH, e);
+        }
+    }
+}
 
 /// Device and connection configuration loaded from environment variables.
 #[derive(Debug, Clone)]
@@ -35,7 +60,9 @@ pub struct AppConfig {
 
 impl AppConfig {
     /// Load configuration from environment variables.
-    /// Call `dotenvy::dotenv().ok()` before this to load `.env` file.
+    ///
+    /// Call `load_system_config()` then `dotenvy::dotenv().ok()` before this
+    /// to respect the config loading order.
     pub fn from_env() -> Self {
         Self {
             serial_port: env::var("SERIAL_PORT").ok().filter(|s| !s.is_empty()),

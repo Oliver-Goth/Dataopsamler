@@ -11,8 +11,9 @@ These tests are skipped by default unless INTEGRATION_TEST_URL is set.
 """
 
 import os
-import pytest
+
 import httpx
+import pytest
 
 GATEWAY_URL = os.getenv("INTEGRATION_TEST_URL", "https://localhost")
 API_KEY = os.getenv("API_KEY", "CHANGE-ME-IN-PRODUCTION")
@@ -115,7 +116,7 @@ class TestDeviceToBackendFlow:
         """Backend port 8000 should NOT be accessible from outside the Docker network."""
         # This test only makes sense when running from the host machine
         try:
-            resp = httpx.get("http://localhost:8000/api/v1/health", timeout=2)
+            httpx.get("http://localhost:8000/api/v1/health", timeout=2)
             # If we can reach it, the docker-compose isn't configured correctly
             # (but in test environments this might be intentionally open)
             pytest.skip("Backend port is accessible — acceptable in dev but not in production")

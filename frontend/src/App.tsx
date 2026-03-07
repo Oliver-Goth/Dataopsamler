@@ -1,14 +1,14 @@
-import type { ReactNode } from 'react'
-import { Routes, Route, Navigate } from 'react-router-dom'
-import Dashboard from './pages/Dashboard'
-import Login from './pages/Login'
+import type { ReactNode } from 'react';
+import { Routes, Route, Navigate } from 'react-router-dom';
+import Dashboard from './pages/Dashboard';
+import Login from './pages/Login';
 
 function isAuthenticated(): boolean {
-  return !!localStorage.getItem('access_token')
+  return !!localStorage.getItem('access_token');
 }
 
 function PrivateRoute({ children }: { children: ReactNode }) {
-  return isAuthenticated() ? <>{children}</> : <Navigate to="/login" replace />
+  return isAuthenticated() ? <>{children}</> : <Navigate to="/login" replace />;
 }
 
 export default function App() {
@@ -24,5 +24,5 @@ export default function App() {
       />
       <Route path="/login" element={<Login />} />
     </Routes>
-  )
+  );
 }

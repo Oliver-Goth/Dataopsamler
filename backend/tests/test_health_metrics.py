@@ -27,8 +27,9 @@ class TestMetrics:
     def test_metrics_endpoint_returns_prometheus_format(self, client: TestClient):
         response = client.get("/metrics")
         assert response.status_code == 200
-        assert "text/plain" in response.headers.get("content-type", "") or \
-               "text/plain" in response.headers.get("content-type", "openmetrics")
+        assert "text/plain" in response.headers.get(
+            "content-type", ""
+        ) or "text/plain" in response.headers.get("content-type", "openmetrics")
         body = response.text
         # Should contain at least the standard process metrics or our custom ones
         assert "http_requests_total" in body or "python_info" in body

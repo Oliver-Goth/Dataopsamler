@@ -8,18 +8,17 @@ Exposes:
 """
 
 import time
-from typing import Callable
 
 from fastapi import Request, Response
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
     Counter,
     Gauge,
     Histogram,
-    CollectorRegistry,
     generate_latest,
-    CONTENT_TYPE_LATEST,
 )
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 # ── Prometheus registry ──────────────────────────────────────
 REGISTRY = CollectorRegistry()
@@ -61,9 +60,7 @@ DEVICE_DATA_INGESTED = Counter(
 class PrometheusMiddleware(BaseHTTPMiddleware):
     """Record request count, duration, and in-progress gauge."""
 
-    async def dispatch(
-        self, request: Request, call_next: RequestResponseEndpoint
-    ) -> Response:
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         method = request.method
         # Use the route path template when available, else raw path
         path = request.url.path
@@ -74,9 +71,7 @@ class PrometheusMiddleware(BaseHTTPMiddleware):
         try:
             response = await call_next(request)
         except Exception:
-            HTTP_REQUESTS_TOTAL.labels(
-                method=method, endpoint=path, status="500"
-            ).inc()
+            HTTP_REQUESTS_TOTAL.labels(method=method, endpoint=path, status="500").inc()
             raise
         finally:
             duration = time.perf_counter() - start
