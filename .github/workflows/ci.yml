@@ -263,7 +263,7 @@ jobs:
       - name: Run integration tests
         env:
           INTEGRATION_TEST_URL: "https://localhost"
-          API_KEY: "CHANGE-ME-IN-PRODUCTION"
+          API_KEY: "ci-test-api-key"
         run: pytest backend/tests/test_integration.py -m integration -v
       - name: Tear down
         if: always()
