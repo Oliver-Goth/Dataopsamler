@@ -25,7 +25,7 @@ CONFIG_FILE="${CONFIG_DIR}/config.env"
 SERVICE_NAME="iot-device"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 LOG_DIR="/var/log/iot-device"
-SELF_PATH="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null || echo "")"
+SELF_PATH="$(realpath "${BASH_SOURCE[0]:-}" 2>/dev/null || echo "")"
 
 # ── Colors (minimal) ────────────────────────────────────────
 RED='\033[0;31m'

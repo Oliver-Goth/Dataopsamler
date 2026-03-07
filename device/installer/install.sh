@@ -24,7 +24,7 @@ DEFAULT_INSTALL_DIR="/opt/iot-device"
 SERVICE_NAME="iot-device"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 GITHUB_API="https://api.github.com"
-SELF_PATH="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null || echo "")"
+SELF_PATH="$(realpath "${BASH_SOURCE[0]:-}" 2>/dev/null || echo "")"
 
 # ── Colors (minimal) ─────────────────────────────────────────
 RED='\033[0;31m'
