@@ -29,3 +29,23 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> str:
             headers={"WWW-Authenticate": "Bearer"},
         )
     return token_data.sub
+
+
+async def verify_device_token(token: str = Depends(oauth2_scheme)) -> str:
+    """Validate JWT token and return the device_id.
+
+    Device tokens have subject in the format ``device:<uuid>``.
+    """
+    token_data = verify_token(token)
+    if token_data is None or token_data.sub is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not token_data.sub.startswith("device:"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Token is not a device token",
+        )
+    return token_data.sub.removeprefix("device:")

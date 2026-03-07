@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-release:
+    name: Build ARM64 & Create Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: device
+
+      - name: Install cross-compilation tools
+        working-directory: device
+        run: |
+          sudo dpkg --add-architecture arm64
+          if [ -f /etc/apt/sources.list ]; then
+            sudo sed -i '/\[arch=/!s/^deb /deb [arch=amd64] /' /etc/apt/sources.list
+          fi
+          for f in /etc/apt/sources.list.d/*.sources; do
+            [ -f "$f" ] && sudo sed -i '/^Types:/a Architectures: amd64' "$f"
+          done
+          for f in /etc/apt/sources.list.d/*.list; do
+            [ -f "$f" ] && sudo sed -i '/\[arch=/!s/^deb /deb [arch=amd64] /' "$f"
+          done
+          CODENAME=$(lsb_release -cs)
+          cat <<EOF | sudo tee /etc/apt/sources.list.d/arm64.list
+          deb [arch=arm64] http://ports.ubuntu.com/ ${CODENAME} main restricted universe
+          deb [arch=arm64] http://ports.ubuntu.com/ ${CODENAME}-updates main restricted universe
+          deb [arch=arm64] http://ports.ubuntu.com/ ${CODENAME}-security main restricted universe
+          EOF
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu pkg-config libudev-dev:arm64
+
+      - name: Build for ARM64
+        working-directory: device
+        run: cargo build --release --target aarch64-unknown-linux-gnu
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+          PKG_CONFIG_ALLOW_CROSS: "1"
+          PKG_CONFIG_PATH: /usr/lib/aarch64-linux-gnu/pkgconfig
+
+      - name: Prepare release assets
+        run: |
+          mkdir -p release
+          cp device/target/aarch64-unknown-linux-gnu/release/electricity_reader release/
+          cp device/installer/install.sh release/
+          chmod +x release/electricity_reader release/install.sh
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release/electricity_reader
+            release/install.sh

@@ -1,8 +1,27 @@
+import { Link } from 'react-router-dom';
+
 export default function Dashboard() {
   return (
     <main style={{ fontFamily: 'system-ui, sans-serif', padding: '2rem' }}>
       <h1>IoT Platform Dashboard</h1>
       <p>Welcome to the electricity monitoring dashboard.</p>
+
+      <Link
+        to="/devices/add"
+        style={{
+          display: 'inline-block',
+          marginTop: '1rem',
+          padding: '0.5rem 1rem',
+          borderRadius: '6px',
+          border: 'none',
+          background: '#0070f3',
+          color: 'white',
+          textDecoration: 'none',
+          fontSize: '0.9rem',
+        }}
+      >
+        + Add Device
+      </Link>
 
       <section style={{ marginTop: '2rem' }}>
         <h2>Device Readings</h2>

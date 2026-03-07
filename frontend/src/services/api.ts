@@ -21,6 +21,11 @@ interface DeviceReading {
   [key: string]: unknown;
 }
 
+interface RegistrationCodeResponse {
+  registration_code: string;
+  expires_in_seconds: number;
+}
+
 function getAuthHeaders(): Record<string, string> {
   const token = localStorage.getItem('access_token');
   return token ? { Authorization: `Bearer ${token}` } : {};
@@ -52,6 +57,19 @@ export const apiService = {
       headers: getAuthHeaders(),
     });
     if (!res.ok) throw new Error('Failed to fetch device data');
+    return res.json();
+  },
+
+  /**
+   * Generate a temporary registration code for provisioning a new device.
+   * The code is valid for 10 minutes.
+   */
+  async generateRegistrationCode(): Promise<RegistrationCodeResponse> {
+    const res = await fetch(`${API_BASE}/devices/code`, {
+      method: 'POST',
+      headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+    });
+    if (!res.ok) throw new Error('Failed to generate registration code');
     return res.json();
   },
 
