@@ -2,7 +2,6 @@
 
 from pydantic import BaseModel, Field
 
-
 # ── Device data (meter readings) ─────────────────────────────
 
 class DeviceDataIn(BaseModel):
