@@ -8,7 +8,6 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  PYTHON_VERSION: "3.12"
 
 jobs:
   # ─────────────────────────────────────────────
@@ -102,28 +101,26 @@ jobs:
             device/installer/install.sh
 
   # ─────────────────────────────────────────────
-  # Backend (Python) — lint, test, Docker build
+  # Backend (Rust/Axum) — lint, test, Docker build
   # ─────────────────────────────────────────────
   backend-lint:
-    name: Backend — Lint
+    name: Backend — Lint & Format
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - name: Install dependencies
-        run: |
-          pip install --upgrade pip
-          pip install ruff
-          pip install -r requirements.txt
-      - name: Ruff lint
-        run: ruff check .
-      - name: Ruff format check
-        run: ruff format --check .
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - name: Check formatting
+        run: cargo fmt -- --check
+      - name: Clippy
+        run: cargo clippy -- -D warnings
 
   backend-test:
     name: Backend — Test
@@ -132,41 +129,17 @@ jobs:
     defaults:
       run:
         working-directory: backend
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: iot_user
-          POSTGRES_PASSWORD: testpassword
-          POSTGRES_DB: iot_platform
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U iot_user"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      DATABASE_URL: "postgresql+asyncpg://iot_user:testpassword@localhost:5432/iot_platform"
-      SECRET_KEY: "ci-test-secret-key"
-      API_KEY: "ci-test-api-key"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - name: Install dependencies
-        run: |
-          pip install --upgrade pip
-          pip install -r requirements.txt
-      - name: Run unit tests with coverage
-        run: python -m pytest tests/ -m unit -v --cov=app --cov-report=xml --cov-report=term-missing
-      - name: Upload coverage
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-coverage
-          path: backend/coverage.xml
+          workspaces: backend
+      - name: Run tests
+        run: cargo test --verbose
+        env:
+          SECRET_KEY: "ci-test-secret-key"
+          API_KEY: "ci-test-api-key"
 
   backend-docker:
     name: Backend — Docker Build
@@ -233,7 +206,7 @@ jobs:
           SECRET_KEY=ci-test-secret-key
           API_KEY=ci-test-api-key
           POSTGRES_PASSWORD=testpassword
-          DATABASE_URL=postgresql+asyncpg://iot_user:testpassword@postgres:5432/iot_platform
+          DATABASE_URL=postgresql://iot_user:testpassword@postgres:5432/iot_platform
           DEBUG=true
           MONITORING_USER=admin
           MONITORING_PASSWORD=monitoring
@@ -244,12 +217,12 @@ jobs:
           sed -i 's/^          //' .env
       - name: Start full stack
         run: docker compose up -d --build --wait
-        timeout-minutes: 5
+        timeout-minutes: 10
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: "3.12"
       - name: Install test dependencies
-        run: pip install httpx pytest -r backend/requirements.txt
+        run: pip install httpx pytest
       - name: Wait for gateway
         run: |
           for i in $(seq 1 30); do

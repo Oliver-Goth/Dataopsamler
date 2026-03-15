@@ -1,25 +1,34 @@
-FROM python:3.12-slim
+# ── Stage 1: Build ─────────────────────────────────────────────
+FROM rust:1.82-bookworm AS builder
 
 WORKDIR /app
 
-# Install system dependencies
+# Cache dependencies by copying manifests first.
+COPY Cargo.toml Cargo.lock* ./
+RUN mkdir src && echo "fn main() {}" > src/main.rs && echo "" > src/lib.rs \
+    && cargo build --release 2>/dev/null || true \
+    && rm -rf src
+
+# Copy real source and build.
+COPY src ./src
+RUN cargo build --release
+
+# ── Stage 2: Runtime ──────────────────────────────────────────
+FROM debian:bookworm-slim
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
+    ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY --from=builder /app/target/release/dataopsamler-backend /usr/local/bin/backend
 
-# Copy application code
-COPY . .
+# SQL init scripts (mounted into postgres, but kept here for reference).
+COPY db/ /app/db/
 
-# Expose port
+ENV BIND_ADDR=0.0.0.0:8000
 EXPOSE 8000
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import httpx; httpx.get('http://localhost:8000/api/v1/health')" || exit 1
+    CMD curl -f http://localhost:8000/api/v1/health || exit 1
 
-# Run with uvicorn
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["backend"]

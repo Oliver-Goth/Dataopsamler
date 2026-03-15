@@ -1,71 +1,65 @@
-# Backend — IoT Platform API
+# Backend — Rust / Axum
 
-FastAPI-based backend API server for the IoT electricity monitoring platform.
+IoT Platform API built with **Axum 0.8** on **Tokio**.
 
-## Architecture
+## Stack
+
+| Component | Crate |
+|-----------|-------|
+| HTTP framework | axum 0.8 |
+| Async runtime | tokio (full) |
+| JWT auth | jsonwebtoken 9 |
+| Metrics | metrics + metrics-exporter-prometheus |
+| CORS / tracing | tower-http 0.6 |
+| Serialization | serde / serde_json |
+
+## Quick start
+
+```bash
+# Run locally (needs Rust toolchain)
+cd backend
+cp ../.env.example .env   # or set SECRET_KEY / API_KEY env vars
+cargo run
+
+# Run tests
+cargo test
+```
+
+## API endpoints
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/api/v1/health` | — | Health check |
+| POST | `/api/v1/auth/token` | Form (user/pass) | User login → JWT |
+| POST | `/api/v1/auth/device` | JSON (id/secret) | Device login → JWT |
+| POST | `/api/v1/device/data` | `X-API-Key` header | Submit meter reading |
+| POST | `/api/v1/device/data/v2` | Device JWT | Submit meter reading (v2) |
+| GET | `/api/v1/device/data` | User JWT | Query stored readings |
+| POST | `/api/v1/devices/code` | User JWT | Generate registration code |
+| POST | `/api/v1/devices/register` | — (public) | Register device with code |
+| GET | `/metrics` | — | Prometheus metrics |
+
+## Project structure
 
 ```
 backend/
-├── app/
-│   ├── main.py           # FastAPI application entry point
-│   ├── api/
-│   │   ├── __init__.py
-│   │   ├── deps.py       # Shared dependencies (DB, auth)
-│   │   └── v1/
-│   │       ├── __init__.py
-│   │       ├── router.py # API v1 router aggregation
-│   │       ├── device.py # Device data endpoints
-│   │       └── auth.py   # Authentication endpoints
-│   ├── core/
-│   │   ├── __init__.py
-│   │   ├── config.py     # Settings from environment
-│   │   └── security.py   # JWT token utilities
-│   ├── models/
-│   │   ├── __init__.py
-│   │   └── device.py     # Pydantic schemas
-│   └── db/
-│       ├── __init__.py
-│       └── session.py    # Database session (placeholder)
-├── tests/
-│   ├── __init__.py
-│   └── test_device.py
-├── requirements.txt
-├── Dockerfile
-└── README.md
+├── Cargo.toml
+├── Dockerfile          # Multi-stage Rust build
+├── db/                 # PostgreSQL init scripts (01-07)
+├── src/
+│   ├── main.rs         # Entry-point, server setup
+│   ├── lib.rs          # Crate root (module declarations)
+│   ├── auth.rs         # JWT create / verify
+│   ├── config.rs       # Env-based configuration
+│   ├── metrics.rs      # Prometheus metrics middleware
+│   ├── models.rs       # Request / response structs
+│   ├── state.rs        # Shared AppState (in-memory stores)
+│   └── routes/
+│       ├── mod.rs      # Router assembly
+│       ├── auth.rs     # /auth/* handlers
+│       ├── device.rs   # /device/data handlers
+│       ├── devices.rs  # /devices/* (registration)
+│       └── health.rs   # /health
+└── tests/
+    └── api_tests.rs    # Integration tests (axum-test)
 ```
-
-## Quick Start
-
-```bash
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # Linux/Mac
-# venv\Scripts\activate   # Windows
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Copy and configure environment
-cp ../.env.example .env
-
-# Run development server
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-## API Endpoints
-
-| Method | Path                  | Description             |
-| ------ | --------------------- | ----------------------- |
-| `POST` | `/api/v1/device/data` | Receive device readings |
-| `GET`  | `/api/v1/device/data` | Query device readings   |
-| `POST` | `/api/v1/auth/token`  | Get JWT access token    |
-| `GET`  | `/api/v1/health`      | Health check            |
-
-## Authentication
-
-- Device-to-backend: API key via `X-API-Key` header
-- Dashboard-to-backend: JWT Bearer tokens
-
-## Environment Variables
-
-See `../.env.example` for all configuration options.
