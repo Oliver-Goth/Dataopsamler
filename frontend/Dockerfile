@@ -3,8 +3,8 @@ FROM node:22-bookworm-slim AS builder
 
 WORKDIR /app
 
-# Enable pnpm via corepack (shipped with Node 20).
-RUN corepack enable
+# Install pnpm 9 (v11 introduced build-script blocking that breaks CI).
+RUN npm install -g pnpm@9 --quiet
 
 # Install dependencies first (cached layer).
 COPY package.json pnpm-lock.yaml ./
