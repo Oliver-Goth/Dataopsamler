@@ -1,6 +1,6 @@
--- ═══════════════════════════════════════════════════════════════
--- 07 — Seed Data
--- ═══════════════════════════════════════════════════════════════
+-- =================================================================
+-- 07 - Seed Data
+-- =================================================================
 -- Requires: 01-extensions-roles.sql, 02-tables.sql
 --
 -- Inserts default admin user and demo device.
@@ -8,7 +8,7 @@
 --
 -- Usage:
 --   docker exec -i iot-postgres psql -U iot_user -d iot_platform < backend/db/07-seed.sql
--- ═══════════════════════════════════════════════════════════════
+-- =================================================================
 
 -- Default admin user (password: changeme) — CHANGE IN PRODUCTION
 INSERT INTO users (username, password_hash, display_name, role)
@@ -27,9 +27,9 @@ VALUES (
     'Default device created by init script'
 ) ON CONFLICT (device_id) DO NOTHING;
 
--- ═══════════════════════════════════════════════════════════════
+-- =================================================================
 -- Verification
--- ═══════════════════════════════════════════════════════════════
+-- =================================================================
 DO $$
 DECLARE
     tbl_count INTEGER;
@@ -43,10 +43,10 @@ BEGIN
     FROM information_schema.routines
     WHERE routine_schema = 'public' AND routine_type = 'FUNCTION';
 
-    RAISE NOTICE '══════════════════════════════════════════';
+    RAISE NOTICE '==========================================';
     RAISE NOTICE '  Database ready';
     RAISE NOTICE '  Tables:    %', tbl_count;
     RAISE NOTICE '  Functions: %', fn_count;
-    RAISE NOTICE '══════════════════════════════════════════';
+    RAISE NOTICE '==========================================';
 END
 $$;

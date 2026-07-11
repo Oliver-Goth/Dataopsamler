@@ -1,5 +1,5 @@
 # ── Stage 1: Build ─────────────────────────────────────────────
-FROM rust:1.82-bookworm AS builder
+FROM rust:1.88-bookworm AS builder
 
 WORKDIR /app
 
@@ -7,10 +7,15 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock* ./
 RUN mkdir src && echo "fn main() {}" > src/main.rs && echo "" > src/lib.rs \
     && cargo build --release 2>/dev/null || true \
-    && rm -rf src
+    && rm -rf src \
+    && rm -rf target/release/.fingerprint/dataopsamler* \
+    target/release/deps/dataopsamler* \
+    target/release/deps/libdataopsamler* \
+    target/release/dataopsamler-backend
 
 # Copy real source and build.
 COPY src ./src
+COPY db ./db
 RUN cargo build --release
 
 # ── Stage 2: Runtime ──────────────────────────────────────────

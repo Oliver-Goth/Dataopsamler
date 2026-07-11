@@ -28,6 +28,11 @@ async fn main() {
     let config = Config::from_env();
     let bind_addr = config.bind_addr.clone();
 
+    // Ensure database schema exists.
+    if let Err(e) = dataopsamler_backend::db::ensure_schema(&config.database_url).await {
+        tracing::error!("database init failed: {e} — continuing with in-memory stores");
+    }
+
     // Prometheus metrics.
     let metrics_handle = setup_metrics();
 

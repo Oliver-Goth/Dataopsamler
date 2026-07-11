@@ -19,6 +19,8 @@ pub struct Config {
     pub bind_addr: String,
     /// CORS allowed origins.
     pub cors_origins: Vec<String>,
+    /// PostgreSQL connection URL.
+    pub database_url: String,
 }
 
 impl Config {
@@ -39,6 +41,9 @@ impl Config {
                 .split(',')
                 .map(|s| s.trim().to_string())
                 .collect(),
+            database_url: env::var("DATABASE_URL").unwrap_or_else(|_| {
+                "postgresql://Datacollector:Datacollector_pw@localhost:5432/Datacollector".into()
+            }),
         }
     }
 }

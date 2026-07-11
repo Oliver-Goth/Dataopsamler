@@ -60,7 +60,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Check if test mode is enabled
     if config.test_mode {
         warn!("Running in TEST MODE with simulated meter responses");
-        if let Err(e) = core::reader::test_read_electricity_data().await {
+        let api_client = api::ApiClient::new(&config);
+        if let Err(e) =
+            core::reader::test_read_electricity_data(Some(&api_client), config.reading_interval)
+                .await
+        {
             error!("Error in test mode: {}", e);
         }
         return Ok(());

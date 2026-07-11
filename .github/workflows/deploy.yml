@@ -1,0 +1,92 @@
+name: Deploy to Hetzner
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy production stack
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate required secrets
+        env:
+          HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
+          HETZNER_USER: ${{ secrets.HETZNER_USER }}
+          HETZNER_SSH_KEY: ${{ secrets.HETZNER_SSH_KEY }}
+          PRODUCTION_ENV: ${{ secrets.PRODUCTION_ENV }}
+        run: |
+          missing=0
+          for name in HETZNER_HOST HETZNER_USER HETZNER_SSH_KEY PRODUCTION_ENV; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required GitHub Actions secret: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Configure SSH
+        env:
+          HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
+          HETZNER_PORT: ${{ secrets.HETZNER_PORT || '22' }}
+          HETZNER_SSH_KEY: ${{ secrets.HETZNER_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$HETZNER_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$HETZNER_PORT" "$HETZNER_HOST" >> ~/.ssh/known_hosts
+
+      - name: Write production environment file
+        env:
+          PRODUCTION_ENV: ${{ secrets.PRODUCTION_ENV }}
+        run: |
+          printf '%s\n' "$PRODUCTION_ENV" > .env.production
+
+      - name: Upload application files
+        env:
+          HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
+          HETZNER_PORT: ${{ secrets.HETZNER_PORT || '22' }}
+          HETZNER_USER: ${{ secrets.HETZNER_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/dataopsamler' }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$HETZNER_PORT" "$HETZNER_USER@$HETZNER_HOST" "mkdir -p '$DEPLOY_PATH'"
+          rsync -az --delete \
+            --exclude '.git/' \
+            --exclude '.github/' \
+            --exclude '.env' \
+            --exclude '.env.production' \
+            --exclude 'backend/target/' \
+            --exclude 'device/target/' \
+            --exclude 'frontend/node_modules/' \
+            --exclude 'frontend/dist/' \
+            -e "ssh -i ~/.ssh/deploy_key -p $HETZNER_PORT" \
+            ./ "$HETZNER_USER@$HETZNER_HOST:$DEPLOY_PATH/"
+          rsync -az \
+            -e "ssh -i ~/.ssh/deploy_key -p $HETZNER_PORT" \
+            .env.production "$HETZNER_USER@$HETZNER_HOST:$DEPLOY_PATH/.env"
+
+      - name: Start Docker Compose stack
+        env:
+          HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
+          HETZNER_PORT: ${{ secrets.HETZNER_PORT || '22' }}
+          HETZNER_USER: ${{ secrets.HETZNER_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/dataopsamler' }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$HETZNER_PORT" "$HETZNER_USER@$HETZNER_HOST" << EOF
+            set -euo pipefail
+            cd '$DEPLOY_PATH'
+            docker compose up -d --build --remove-orphans
+            docker image prune -f
+            docker compose ps
+          EOF

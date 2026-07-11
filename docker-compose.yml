@@ -28,6 +28,8 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+      frontend:
+        condition: service_started
     networks:
       - frontend_net
       - backend_net
@@ -62,6 +64,60 @@ services:
       start_period: 20s
       retries: 5
 
+  # ─────────────────────────────────
+  # Frontend — React/Vite dashboard, served as static files by nginx.
+  # The gateway proxies / to this container.
+  # ─────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Same-origin path — gateway proxies /api/v1 to the backend.
+        VITE_API_URL: /api/v1
+    container_name: iot-frontend
+    ports:
+      - "8080:80"   # Direct browser access at http://localhost:8080
+    expose:
+      - "80"
+    networks:
+      - frontend_net   # required so Docker can publish 8080 to the host
+      - backend_net    # so nginx can reach backend:8000 for /api/ proxy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ─────────────────────────────────
+  # Device (TEST MODE) — simulates a meter and posts readings to the backend.
+  # Useful for local end-to-end testing without RS485 hardware. Real hardware
+  # devices run via the systemd installer (see device/installer/install.sh).
+  # Started under the optional `simulator` profile:
+  #     docker compose --profile simulator up -d
+  # ─────────────────────────────────
+  device:
+    profiles: ["simulator"]
+    build:
+      context: ./device
+      dockerfile: Dockerfile
+    container_name: iot-device-sim
+    environment:
+      TEST_MODE: "1"
+      RUST_LOG: info
+      DEVICE_ID: device-001
+      READING_INTERVAL: "5"
+      # Talk to the backend over the internal network (no TLS hop needed).
+      API_BASE_URL: http://backend:8000/api/v1
+      API_KEY: ${API_KEY:-change-me-to-a-device-api-key}
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - backend_net
+    restart: unless-stopped
+
   # ─────────────────────────────────────────────
   # PostgreSQL Database (internal only)
   # ─────────────────────────────────────────────
@@ -69,8 +125,12 @@ services:
     image: postgres:16-alpine
     container_name: iot-postgres
     # NO ports: — database not exposed externally
+    # NO ports: — database not exposed externally
     expose:
       - "5432"
+    ports:
+      # Dev-only pgAdmin access; remove in production
+      - "5432:5432"
     environment:
       POSTGRES_USER: iot_user
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iot_dev_password}

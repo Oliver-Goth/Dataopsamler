@@ -37,7 +37,7 @@ export const apiService = {
    */
   async login(username: string, password: string): Promise<TokenResponse> {
     const body = new URLSearchParams({ username, password, grant_type: 'password' });
-    const res = await fetch(`${API_BASE}/auth/token`, {
+    const res = await fetch(`${API_BASE}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body,

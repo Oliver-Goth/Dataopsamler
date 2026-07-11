@@ -24,6 +24,7 @@ fn test_app() -> TestServer {
         algorithm: "HS256".into(),
         bind_addr: "127.0.0.1:0".into(),
         cors_origins: vec!["*".into()],
+        database_url: "postgresql://localhost/test".into(),
     };
 
     let metrics_handle = setup_metrics();
@@ -86,7 +87,7 @@ async fn login_success() {
     let mut form = HashMap::new();
     form.insert("username", "admin");
     form.insert("password", "admin");
-    let res = server.post("/api/v1/auth/token").form(&form).await;
+    let res = server.post("/api/v1/auth/login").form(&form).await;
     res.assert_status_ok();
     let body: serde_json::Value = res.json();
     assert!(body["access_token"].is_string());
@@ -99,7 +100,7 @@ async fn login_bad_password() {
     let mut form = HashMap::new();
     form.insert("username", "admin");
     form.insert("password", "wrong");
-    let res = server.post("/api/v1/auth/token").form(&form).await;
+    let res = server.post("/api/v1/auth/login").form(&form).await;
     res.assert_status_unauthorized();
 }
 

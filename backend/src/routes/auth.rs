@@ -62,6 +62,8 @@ async fn device_login(
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        // README documents `/login`; `/token` kept as an OAuth2-style alias.
+        .route("/login", post(login))
         .route("/token", post(login))
         .route("/device", post(device_login))
 }

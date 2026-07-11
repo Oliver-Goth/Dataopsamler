@@ -7,7 +7,13 @@
 use crate::config::AppConfig;
 use crate::protocol::models::ElectricityReading;
 use serde::Serialize;
+use std::collections::VecDeque;
+use std::sync::Mutex;
 use tracing::{info, warn};
+
+/// Maximum number of readings buffered while the backend is unreachable.
+/// Once exceeded, the oldest entries are dropped to keep memory bounded.
+const OFFLINE_BUFFER_CAPACITY: usize = 1024;
 
 /// Payload sent to the backend API.
 #[derive(Debug, Serialize)]
@@ -63,6 +69,9 @@ pub struct ApiClient {
     base_url: String,
     api_key: Option<String>,
     device_id: String,
+    /// Readings that failed to upload, waiting to be retried.
+    /// Bounded ring-buffer (`OFFLINE_BUFFER_CAPACITY`).
+    offline_buffer: Mutex<VecDeque<DeviceDataPayload>>,
 }
 
 impl ApiClient {
@@ -78,17 +87,39 @@ impl ApiClient {
             base_url: config.api_base_url.clone(),
             api_key: config.api_key.clone(),
             device_id: config.device_id.clone(),
+            offline_buffer: Mutex::new(VecDeque::with_capacity(OFFLINE_BUFFER_CAPACITY)),
         }
     }
 
-    /// Send a meter reading to the backend API.
-    /// Returns Ok(()) on success, logs warnings on failure but does not crash.
-    pub async fn send_reading(&self, reading: &ElectricityReading) -> Result<(), String> {
-        let payload = DeviceDataPayload::from_reading(reading, &self.device_id);
+    /// Returns the number of readings currently buffered (visible to tests).
+    pub fn buffered_count(&self) -> usize {
+        self.offline_buffer.lock().map(|b| b.len()).unwrap_or(0)
+    }
+
+    fn buffer_push(&self, payload: DeviceDataPayload) {
+        if let Ok(mut buf) = self.offline_buffer.lock() {
+            if buf.len() >= OFFLINE_BUFFER_CAPACITY {
+                buf.pop_front();
+                warn!(
+                    "Offline buffer full ({}), dropped oldest reading",
+                    OFFLINE_BUFFER_CAPACITY
+                );
+            }
+            buf.push_back(payload);
+        }
+    }
+
+    fn buffer_drain(&self) -> Vec<DeviceDataPayload> {
+        match self.offline_buffer.lock() {
+            Ok(mut buf) => buf.drain(..).collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    /// POST one payload. Returns Err on transport failure or non-2xx status.
+    async fn post_payload(&self, payload: &DeviceDataPayload) -> Result<(), String> {
         let url = format!("{}/device/data", self.base_url);
-
-        let mut request = self.client.post(&url).json(&payload);
-
+        let mut request = self.client.post(&url).json(payload);
         if let Some(ref key) = self.api_key {
             request = request.header("X-API-Key", key);
         }
@@ -96,18 +127,51 @@ impl ApiClient {
         match request.send().await {
             Ok(resp) => {
                 if resp.status().is_success() {
-                    info!("Successfully sent reading to backend");
                     Ok(())
                 } else {
                     let status = resp.status();
                     let body = resp.text().await.unwrap_or_default();
-                    warn!("Backend returned {}: {}", status, body);
-                    Err(format!("Backend error: {}", status))
+                    Err(format!("backend {}: {}", status, body))
                 }
             }
+            Err(e) => Err(format!("request error: {}", e)),
+        }
+    }
+
+    /// Send a meter reading to the backend API.
+    ///
+    /// On failure the reading is appended to a bounded in-memory offline buffer
+    /// and re-tried on the next successful send. This lets the device tolerate
+    /// short network outages without losing samples.
+    pub async fn send_reading(&self, reading: &ElectricityReading) -> Result<(), String> {
+        let payload = DeviceDataPayload::from_reading(reading, &self.device_id);
+
+        // First, try to flush any backlog. We send oldest-first, stopping at the
+        // first failure so the buffer keeps its order.
+        let backlog = self.buffer_drain();
+        let mut requeued = false;
+        for old in backlog {
+            if requeued {
+                self.buffer_push(old);
+                continue;
+            }
+            if let Err(e) = self.post_payload(&old).await {
+                warn!("Backend still unreachable while flushing backlog: {}", e);
+                self.buffer_push(old);
+                requeued = true;
+            }
+        }
+
+        // Now try the fresh reading.
+        match self.post_payload(&payload).await {
+            Ok(()) => {
+                info!("Successfully sent reading to backend");
+                Ok(())
+            }
             Err(e) => {
-                warn!("Failed to send reading to backend: {}", e);
-                Err(format!("Request error: {}", e))
+                warn!("Buffering reading for later retry: {}", e);
+                self.buffer_push(payload);
+                Err(e)
             }
         }
     }
