@@ -92,6 +92,7 @@ impl ApiClient {
     }
 
     /// Returns the number of readings currently buffered (visible to tests).
+    #[allow(dead_code)]
     pub fn buffered_count(&self) -> usize {
         self.offline_buffer.lock().map(|b| b.len()).unwrap_or(0)
     }
