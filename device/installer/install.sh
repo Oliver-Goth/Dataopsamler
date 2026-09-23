@@ -217,7 +217,7 @@ register_device() {
     info "  Sending registration code to backend..."
 
     local response http_code body
-    response=$(curl -sS -w "\n%{http_code}" \
+    response=$(curl -ksS -w "\n%{http_code}" \
         -X POST "${API_URL}/api/v1/devices/register" \
         -H "Content-Type: application/json" \
         -d "{\"registration_code\":\"${REG_CODE}\",\"device_name\":\"${DEVICE_NAME}\",\"device_description\":\"${DEVICE_DESC}\"}" \
@@ -236,7 +236,7 @@ register_device() {
                 fail "  Registration failed: ${detail:-Invalid or expired code.}"
                 ;;
             000)
-                fail "  Could not reach server at ${API_URL}. Check the URL and try again."
+                fail "  Could not reach server at ${API_URL}. Check the URL, network, and certificate settings."
                 ;;
             *)
                 fail "  Registration failed (HTTP ${http_code}): ${detail:-unknown error}"
