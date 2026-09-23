@@ -15,7 +15,8 @@
 #   7. Runtime binary downloaded, systemd service created, device starts
 #
 # Usage:
-#   curl -sSL https://github.com/Oliver-Goth/Dataopsamler/releases/latest/download/install.sh | sudo bash
+#   curl -kfsSL -o install.sh https://46.225.130.195/downloads/install.sh
+#   chmod +x install.sh && sudo ./install.sh
 #   — or —
 #   chmod +x install.sh && sudo ./install.sh
 # ═══════════════════════════════════════════════════════════════

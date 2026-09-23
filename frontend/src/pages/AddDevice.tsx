@@ -115,7 +115,8 @@ export default function AddDevice() {
             On your Raspberry Pi, run:
             <br />
             <code style={{ background: '#eee', padding: '2px 6px', borderRadius: 4 }}>
-              curl -kfsSL https://46.225.130.195/downloads/install.sh | sudo bash
+              curl -kfsSL -o install.sh https://46.225.130.195/downloads/install.sh && chmod +x
+              install.sh && sudo ./install.sh
             </code>
           </li>
           <li>When prompted, enter the registration code shown above.</li>

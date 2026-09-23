@@ -154,7 +154,9 @@ The device ships as a single ARM64 binary with a guided terminal installer.
 **One-line install (from GitHub):**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Oliver-Goth/Dataopsamler/main/device/install.sh | sudo bash
+curl -kfsSL -o install.sh https://46.225.130.195/downloads/install.sh
+chmod +x install.sh
+sudo ./install.sh
 ```
 
 **Or download from CI artifacts:**
@@ -495,7 +497,9 @@ sudo systemctl start iot-device
 4. Operator changes admin password
 5. Operator generates a registration code:  POST /api/v1/devices/code → "ABC123"
 6. Field tech installs device on Raspberry Pi:
-   curl -fsSL .../install.sh | sudo bash
+  curl -kfsSL -o install.sh https://46.225.130.195/downloads/install.sh
+  chmod +x install.sh
+  sudo ./install.sh
    ├── Enters device name, paste registration code (or paired API key)
    ├── Configures network + serial port
    └── systemd starts iot-device service
