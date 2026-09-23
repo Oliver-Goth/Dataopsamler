@@ -296,12 +296,22 @@ download_and_configure() {
     local download_base_url="${DOWNLOAD_BASE_URL:-${API_URL}/downloads}"
     download_base_url="${download_base_url%/}"
     local download_url="${download_base_url}/${BINARY_NAME}"
+    local binary_path="${INSTALL_DIR}/${BINARY_NAME}"
+    local tmp_binary_path="${INSTALL_DIR}/.${BINARY_NAME}.download"
     info "  Downloading latest release..."
 
-    if curl -fkSL -o "${INSTALL_DIR}/${BINARY_NAME}" "$download_url"; then
-        chmod +x "${INSTALL_DIR}/${BINARY_NAME}"
-        ok "  Binary installed: ${INSTALL_DIR}/${BINARY_NAME}"
+    if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
+        info "  Stopping existing ${SERVICE_NAME} service before updating binary..."
+        systemctl stop "$SERVICE_NAME"
+    fi
+
+    rm -f "$tmp_binary_path"
+    if curl -fkSL -o "$tmp_binary_path" "$download_url"; then
+        chmod +x "$tmp_binary_path"
+        mv -f "$tmp_binary_path" "$binary_path"
+        ok "  Binary installed: ${binary_path}"
     else
+        rm -f "$tmp_binary_path"
         fail "  Download failed. Expected binary at:\n  ${download_url}"
     fi
 
