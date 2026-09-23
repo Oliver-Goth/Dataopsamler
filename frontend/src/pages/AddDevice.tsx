@@ -115,9 +115,7 @@ export default function AddDevice() {
             On your Raspberry Pi, run:
             <br />
             <code style={{ background: '#eee', padding: '2px 6px', borderRadius: 4 }}>
-              curl -sSL
-              https://github.com/Oliver-Goth/Dataopsamler/releases/latest/download/install.sh | sudo
-              bash
+              curl -kfsSL https://46.225.130.195/downloads/install.sh | sudo bash
             </code>
           </li>
           <li>When prompted, enter the registration code shown above.</li>

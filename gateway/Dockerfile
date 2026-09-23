@@ -23,6 +23,10 @@ RUN mkdir -p /etc/nginx/certs && \
 # Copy NGINX config (replaces default)
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
+# Public installer assets copied in by the deploy workflow.
+RUN mkdir -p /usr/share/nginx/html/downloads
+COPY downloads/ /usr/share/nginx/html/downloads/
+
 # The base nginx image has a default server block in the main nginx.conf.
 # We need it removed so only our config in conf.d/ is active.
 RUN sed -i '/server {/,/}/d' /etc/nginx/nginx.conf 2>/dev/null || true

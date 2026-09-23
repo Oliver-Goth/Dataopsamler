@@ -53,6 +53,20 @@ jobs:
         run: |
           printf '%s\n' "$PRODUCTION_ENV" > .env.production
 
+      - name: Prepare Raspberry Pi downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p gateway/downloads
+          cp device/installer/install.sh gateway/downloads/install.sh
+          tag="$(gh release list --limit 1 --json tagName --jq '.[0].tagName')"
+          if [ -z "$tag" ]; then
+            echo "::error::No GitHub release found. Push a v* tag first so electricity_reader can be downloaded."
+            exit 1
+          fi
+          gh release download "$tag" --pattern electricity_reader --dir gateway/downloads --clobber
+          chmod +x gateway/downloads/install.sh gateway/downloads/electricity_reader
+
       - name: Upload application files
         env:
           HETZNER_HOST: ${{ secrets.HETZNER_HOST }}

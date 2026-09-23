@@ -31,6 +31,11 @@ Thumbs.db
 # Docker volumes
 postgres_data/
 
+# Deployment-generated Raspberry Pi download assets
+gateway/downloads/install.sh
+gateway/downloads/electricity_reader
+!gateway/downloads/.gitkeep
+
 # Python
 *.egg-info/
 dist/

@@ -290,15 +290,18 @@ download_and_configure() {
     INSTALL_DIR="$(eval echo "$INSTALL_DIR")"
     mkdir -p "$INSTALL_DIR"
 
-    # Download binary
-    local download_url="https://github.com/${REPO}/releases/latest/download/${BINARY_NAME}"
+    # Download binary. By default this is served by the deployed gateway so
+    # private GitHub releases are not required on the Raspberry Pi.
+    local download_base_url="${DOWNLOAD_BASE_URL:-${API_URL}/downloads}"
+    download_base_url="${download_base_url%/}"
+    local download_url="${download_base_url}/${BINARY_NAME}"
     info "  Downloading latest release..."
 
-    if curl -fsSL -o "${INSTALL_DIR}/${BINARY_NAME}" "$download_url"; then
+    if curl -fkSL -o "${INSTALL_DIR}/${BINARY_NAME}" "$download_url"; then
         chmod +x "${INSTALL_DIR}/${BINARY_NAME}"
         ok "  Binary installed: ${INSTALL_DIR}/${BINARY_NAME}"
     else
-        fail "  Download failed. Make sure a release exists at:\n  https://github.com/${REPO}/releases"
+        fail "  Download failed. Expected binary at:\n  ${download_url}"
     fi
 
     # Serial port configuration
