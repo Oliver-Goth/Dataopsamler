@@ -317,10 +317,15 @@ download_and_configure() {
         for p in $usb_ports; do
             echo "      - $p"
         done
-        prompt SERIAL_PORT "    Serial port" "$(echo "$usb_ports" | head -n1)"
+        echo "    Enter 'auto' to let the service pick the connected USB adapter at startup."
+        prompt SERIAL_PORT "    Serial port" "auto"
     else
         warn "    No USB serial ports detected."
-        prompt SERIAL_PORT "    Serial port (e.g. /dev/ttyUSB0)" ""
+        prompt SERIAL_PORT "    Serial port (e.g. /dev/ttyUSB0, or auto)" "auto"
+    fi
+
+    if [ "$SERIAL_PORT" = "auto" ] || [ "$SERIAL_PORT" = "AUTO" ]; then
+        SERIAL_PORT=""
     fi
 
     prompt BAUD_RATE "    Baud rate" "9600"

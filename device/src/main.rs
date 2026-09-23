@@ -34,7 +34,65 @@ mod io;
 mod protocol;
 
 use config::AppConfig;
+use serialport::{SerialPortInfo, SerialPortType};
+use std::path::Path;
 use tracing::{error, info, warn};
+
+fn stable_usb_serial_path() -> Option<String> {
+    let by_id_path = Path::new("/dev/serial/by-id");
+    let mut entries = std::fs::read_dir(by_id_path)
+        .ok()?
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .collect::<Vec<_>>();
+
+    entries.sort();
+    entries
+        .into_iter()
+        .find_map(|path| path.to_str().map(|path| path.to_string()))
+}
+
+fn port_score(port: &SerialPortInfo) -> u8 {
+    if matches!(port.port_type, SerialPortType::UsbPort(_)) {
+        return 0;
+    }
+
+    if port.port_name.starts_with("/dev/ttyUSB") || port.port_name.starts_with("/dev/ttyACM") {
+        return 1;
+    }
+
+    2
+}
+
+fn auto_detect_serial_port() -> Result<String, Box<dyn std::error::Error>> {
+    if let Some(path) = stable_usb_serial_path() {
+        info!("Auto-detected stable USB serial path: {}", path);
+        return Ok(path);
+    }
+
+    let mut ports = serialport::available_ports().map_err(|e| {
+        error!("Failed to list available ports: {}", e);
+        e
+    })?;
+
+    if ports.is_empty() {
+        error!("No serial ports available. Plug in the RS485 USB adapter or set SERIAL_PORT.");
+        return Err("no serial ports available".into());
+    }
+
+    ports.sort_by(|left, right| {
+        port_score(left)
+            .cmp(&port_score(right))
+            .then_with(|| left.port_name.cmp(&right.port_name))
+    });
+
+    info!("Available serial ports:");
+    for port in &ports {
+        info!("  - {} ({:?})", port.port_name, port.port_type);
+    }
+
+    Ok(ports.first().expect("ports is not empty").port_name.clone())
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -74,23 +132,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port_name = if let Some(ref port) = config.serial_port {
         port.clone()
     } else {
-        // Auto-detect: list available serial ports
-        let ports = serialport::available_ports().map_err(|e| {
-            error!("Failed to list available ports: {}", e);
-            e
-        })?;
-
-        if ports.is_empty() {
-            error!("No serial ports available. Set SERIAL_PORT in .env");
-            return Ok(());
-        }
-
-        info!("Available serial ports:");
-        for port in &ports {
-            info!("  - {}", port.port_name);
-        }
-
-        ports.first().unwrap().port_name.clone()
+        auto_detect_serial_port()?
     };
 
     // Connect and start reading
