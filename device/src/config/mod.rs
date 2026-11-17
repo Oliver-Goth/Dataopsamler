@@ -37,6 +37,7 @@ pub struct AppConfig {
     pub serial_port: Option<String>,
 
     /// Baud rate for serial communication (default: 9600)
+    #[allow(dead_code)]
     pub serial_baud_rate: u32,
 
     /// MODBUS slave ID override (None = auto-detect)

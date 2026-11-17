@@ -71,21 +71,19 @@ impl SerialConnection {
     pub fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
         self.port
             .read(buffer)
-            .map_err(|e| ElectricityReaderError::IoError(e))
+            .map_err(ElectricityReaderError::IoError)
     }
 
     /// Write data to the serial port
     pub fn write(&mut self, data: &[u8]) -> Result<usize> {
         self.port
             .write(data)
-            .map_err(|e| ElectricityReaderError::IoError(e))
+            .map_err(ElectricityReaderError::IoError)
     }
 
     /// Flush the serial port
     pub fn flush(&mut self) -> Result<()> {
-        self.port
-            .flush()
-            .map_err(|e| ElectricityReaderError::IoError(e))
+        self.port.flush().map_err(ElectricityReaderError::IoError)
     }
 
     /// Send a modbus query and read response

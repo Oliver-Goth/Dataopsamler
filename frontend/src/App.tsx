@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import Dashboard from './pages/Dashboard';
+import AddDevice from './pages/AddDevice';
 import Login from './pages/Login';
 
 function isAuthenticated(): boolean {
@@ -19,6 +20,14 @@ export default function App() {
         element={
           <PrivateRoute>
             <Dashboard />
+          </PrivateRoute>
+        }
+      />
+      <Route
+        path="/devices/add"
+        element={
+          <PrivateRoute>
+            <AddDevice />
           </PrivateRoute>
         }
       />

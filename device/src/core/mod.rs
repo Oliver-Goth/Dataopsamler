@@ -11,6 +11,3 @@
 
 pub mod error;
 pub mod reader;
-
-// Re-export for convenience
-pub use error::{ElectricityReaderError, Result};

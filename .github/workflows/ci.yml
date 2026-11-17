@@ -2,13 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, master, develop]
   pull_request:
-    branches: [main]
+    branches: [main, master]
 
 env:
   CARGO_TERM_COLOR: always
-  PYTHON_VERSION: "3.12"
 
 jobs:
   # ─────────────────────────────────────────────
@@ -22,6 +21,8 @@ jobs:
         working-directory: device
     steps:
       - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libudev-dev
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
@@ -41,6 +42,8 @@ jobs:
         working-directory: device
     steps:
       - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libudev-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -50,7 +53,7 @@ jobs:
 
   device-build-arm:
     name: Device — Build ARM (Raspberry Pi)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: github.ref == 'refs/heads/main'
     defaults:
       run:
@@ -61,41 +64,63 @@ jobs:
         with:
           targets: aarch64-unknown-linux-gnu
       - name: Install cross-compilation tools
-        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+        run: |
+          sudo dpkg --add-architecture arm64
+          # Restrict existing sources to amd64 — handles traditional format
+          if [ -f /etc/apt/sources.list ]; then
+            sudo sed -i '/\[arch=/!s/^deb /deb [arch=amd64] /' /etc/apt/sources.list
+          fi
+          # Handle DEB822 format (Ubuntu 24.04+)
+          for f in /etc/apt/sources.list.d/*.sources; do
+            [ -f "$f" ] && sudo sed -i '/^Types:/a Architectures: amd64' "$f"
+          done
+          # Handle traditional .list files in sources.list.d (skip lines already arch-pinned)
+          for f in /etc/apt/sources.list.d/*.list; do
+            [ -f "$f" ] && sudo sed -i '/\[arch=/!s/^deb /deb [arch=amd64] /' "$f"
+          done
+          # Add arm64 sources (main, updates, AND security) via ports.ubuntu.com
+          CODENAME=$(lsb_release -cs)
+          cat <<EOF | sudo tee /etc/apt/sources.list.d/arm64.list
+          deb [arch=arm64] http://ports.ubuntu.com/ ${CODENAME} main restricted universe
+          deb [arch=arm64] http://ports.ubuntu.com/ ${CODENAME}-updates main restricted universe
+          deb [arch=arm64] http://ports.ubuntu.com/ ${CODENAME}-security main restricted universe
+          EOF
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu pkg-config libudev-dev:arm64
       - name: Build for ARM64
         run: cargo build --release --target aarch64-unknown-linux-gnu
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+          PKG_CONFIG_ALLOW_CROSS: "1"
+          PKG_CONFIG_PATH: /usr/lib/aarch64-linux-gnu/pkgconfig
       - uses: actions/upload-artifact@v4
         with:
           name: device-arm64
           path: |
             device/target/aarch64-unknown-linux-gnu/release/electricity_reader
-            device/install.sh
+            device/installer/install.sh
 
   # ─────────────────────────────────────────────
-  # Backend (Python) — lint, test, Docker build
+  # Backend (Rust/Axum) — lint, test, Docker build
   # ─────────────────────────────────────────────
   backend-lint:
-    name: Backend — Lint
+    name: Backend — Lint & Format
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - name: Install dependencies
-        run: |
-          pip install --upgrade pip
-          pip install ruff
-          pip install -r requirements.txt
-      - name: Ruff lint
-        run: ruff check .
-      - name: Ruff format check
-        run: ruff format --check .
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - name: Check formatting
+        run: cargo fmt -- --check
+      - name: Clippy
+        run: cargo clippy -- -D warnings
 
   backend-test:
     name: Backend — Test
@@ -104,41 +129,17 @@ jobs:
     defaults:
       run:
         working-directory: backend
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: iot_user
-          POSTGRES_PASSWORD: testpassword
-          POSTGRES_DB: iot_platform
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U iot_user"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      DATABASE_URL: "postgresql+asyncpg://iot_user:testpassword@localhost:5432/iot_platform"
-      SECRET_KEY: "ci-test-secret-key"
-      API_KEY: "ci-test-api-key"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - name: Install dependencies
-        run: |
-          pip install --upgrade pip
-          pip install -r requirements.txt
-      - name: Run unit tests with coverage
-        run: python -m pytest tests/ -m unit -v --cov=app --cov-report=xml --cov-report=term-missing
-      - name: Upload coverage
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-coverage
-          path: backend/coverage.xml
+          workspaces: backend
+      - name: Run tests
+        run: cargo test --verbose
+        env:
+          SECRET_KEY: "ci-test-secret-key"
+          API_KEY: "ci-test-api-key"
 
   backend-docker:
     name: Backend — Docker Build
@@ -162,10 +163,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
-          version: latest
+          version: 9
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - name: Install dependencies
@@ -199,12 +200,27 @@ jobs:
     needs: [backend-test, gateway-docker]
     steps:
       - uses: actions/checkout@v4
+      - name: Create .env for Docker Compose
+        run: |
+          cat > .env << 'EOF'
+          SECRET_KEY=ci-test-secret-key
+          API_KEY=ci-test-api-key
+          POSTGRES_PASSWORD=testpassword
+          DATABASE_URL=postgresql://iot_user:testpassword@postgres:5432/iot_platform
+          DEBUG=true
+          MONITORING_USER=admin
+          MONITORING_PASSWORD=monitoring
+          GRAFANA_USER=admin
+          GRAFANA_PASSWORD=admin
+          RUST_LOG=info
+          EOF
+          sed -i 's/^          //' .env
       - name: Start full stack
         run: docker compose up -d --build --wait
-        timeout-minutes: 5
+        timeout-minutes: 10
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: "3.12"
       - name: Install test dependencies
         run: pip install httpx pytest
       - name: Wait for gateway
@@ -220,7 +236,7 @@ jobs:
       - name: Run integration tests
         env:
           INTEGRATION_TEST_URL: "https://localhost"
-          API_KEY: "CHANGE-ME-IN-PRODUCTION"
+          API_KEY: "ci-test-api-key"
         run: pytest backend/tests/test_integration.py -m integration -v
       - name: Tear down
         if: always()

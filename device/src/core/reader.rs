@@ -25,7 +25,6 @@ use crate::protocol::modbus::read_int32_register;
 use crate::protocol::models::*;
 use std::time::Duration;
 use tracing::{info, warn};
-
 /// Start reading electricity data from the meter and send to backend API.
 ///
 /// This function continuously reads from the electricity meter,
@@ -203,8 +202,15 @@ fn read_single_measurement_with_slave(
     })
 }
 
-/// Test mode: simulate meter readings without physical hardware
-pub async fn test_read_electricity_data() -> Result<()> {
+/// Test mode: simulate meter readings without physical hardware.
+///
+/// When an `ApiClient` is supplied, each synthetic reading is also POSTed to
+/// the backend so the rest of the stack (gateway → backend → dashboard) can
+/// be exercised end-to-end without real hardware.
+pub async fn test_read_electricity_data(
+    api_client: Option<&ApiClient>,
+    interval: u64,
+) -> Result<()> {
     info!("Starting simulated electricity data collection (TEST MODE)");
 
     let mut counter: i32 = 1000;
@@ -212,19 +218,47 @@ pub async fn test_read_electricity_data() -> Result<()> {
     loop {
         counter += 5;
 
-        let energy_kwh = (counter as f64) / 10.0;
-        let power_w = 25000;
-        let voltage_v = 2300;
-        let current_a = 12000;
+        let total_energy = (counter as f64) / 10.0;
+        let power = 2500.0 + ((counter % 50) as f64) * 10.0;
+        let voltage_ln = 230.0;
+        let current_l1 = power / (voltage_ln * 3.0);
+
+        let reading = ElectricityReading {
+            timestamp: chrono::Utc::now(),
+            total_energy,
+            system: SystemVariables {
+                voltage_ln,
+                voltage_ll: 400.0,
+                power,
+                apparent_power: power * 1.04,
+                reactive_power: power * 0.2,
+                power_factor: 0.96,
+                frequency: 50.0,
+                phase_sequence: 1,
+            },
+            line_voltages: LineVoltages {
+                l1_l2: 400.0,
+                l2_l3: 401.0,
+                l3_l1: 399.0,
+            },
+            phase_l1: PhaseL1 {
+                voltage: voltage_ln,
+                current: current_l1,
+            },
+            et_series: None,
+        };
 
         info!(
-            "Simulated Reading: {:.2} kWh | Power: {:.2} kW | Voltage: {:.1} V | Current: {:.3} A",
-            energy_kwh,
-            (power_w as f64) / 10000.0,
-            (voltage_v as f64) / 10.0,
-            (current_a as f64) / 1000.0
+            "Simulated Reading: {:.2} kWh | Power: {:.1} W | Voltage: {:.1} V",
+            reading.total_energy, reading.system.power, reading.system.voltage_ln
         );
 
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        if let Some(client) = api_client {
+            if let Err(e) = client.send_reading(&reading).await {
+                warn!("Could not send simulated reading to backend: {}", e);
+            }
+        }
+
+        tokio::time::sleep(Duration::from_secs(interval)).await;
     }
 }

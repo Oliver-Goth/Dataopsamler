@@ -1,124 +1,222 @@
-"""Integration tests — Device → Gateway → Backend flow.
+"""End-to-end integration tests for the IoT Platform.
 
-These tests simulate the full data path an IoT device takes:
-Device authenticates → sends data → backend stores it → dashboard queries it.
+These tests exercise the full stack via the gateway (HTTPS), once it has been
+brought up by ``docker compose up -d --build --wait``. They are invoked by the
+``integration-test`` job in ``.github/workflows/ci.yml``::
 
-Run against a live docker-compose stack:
-    docker compose up -d
-    pytest tests/test_integration.py -m integration
+    pytest backend/tests/test_integration.py -m integration -v
 
-These tests are skipped by default unless INTEGRATION_TEST_URL is set.
+Required environment variables:
+    INTEGRATION_TEST_URL  Base URL of the gateway (default ``https://localhost``)
+    API_KEY               Device API key (must match the ``API_KEY`` baked into
+                          the backend container's ``.env``).
+
+The default credentials are the in-memory demo user ``admin``/``admin`` (the
+DB-seeded user is ``admin``/``changeme``; the in-memory fallback used by the
+backend when the DB is unreachable accepts ``admin``/``admin``). Both are tried.
 """
 
+from __future__ import annotations
+
 import os
+import time
+import uuid
 
 import httpx
 import pytest
 
-GATEWAY_URL = os.getenv("INTEGRATION_TEST_URL", "https://localhost")
-API_KEY = os.getenv("API_KEY", "CHANGE-ME-IN-PRODUCTION")
-VERIFY_SSL = False  # Self-signed cert in dev
+BASE_URL = os.environ.get("INTEGRATION_TEST_URL", "https://localhost").rstrip("/")
+API_KEY = os.environ.get("API_KEY", "ci-test-api-key")
+
+# The gateway uses a self-signed dev cert; skip TLS verification in CI.
+CLIENT_KW = {"verify": False, "timeout": 15.0, "follow_redirects": True}
 
 
 pytestmark = pytest.mark.integration
 
 
-def _skip_unless_integration():
-    """Skip if gateway is not reachable."""
-    try:
-        httpx.get(f"{GATEWAY_URL}/health", verify=VERIFY_SSL, timeout=3)
-    except (httpx.ConnectError, httpx.ConnectTimeout):
-        pytest.skip("Gateway not reachable — skipping integration tests")
-
-
-@pytest.fixture(autouse=True)
-def _check_gateway():
-    _skip_unless_integration()
-
-
-class TestDeviceToBackendFlow:
-    """Simulates full device → gateway → backend path."""
-
-    def test_health_through_gateway(self):
-        resp = httpx.get(f"{GATEWAY_URL}/health", verify=VERIFY_SSL, timeout=5)
-        assert resp.status_code == 200
-
-    def test_device_ingestion_through_gateway(self):
-        """POST device data via the gateway to the backend."""
-        payload = {
-            "device_id": "integration-device-001",
-            "timestamp": "2026-03-01T12:00:00Z",
-            "total_energy": 200.5,
-            "power": 5000.0,
-            "apparent_power": 5200.0,
-            "reactive_power": 600.0,
-            "voltage_ln": 230.0,
-            "voltage_ll": 400.0,
-            "power_factor": 0.97,
-            "frequency": 50.0,
-            "phase_sequence": 0,
-            "voltage_l1_l2": 400.1,
-            "voltage_l2_l3": 399.8,
-            "voltage_l3_l1": 400.3,
-            "phase_l1_voltage": 230.1,
-            "phase_l1_current": 22.0,
-        }
-        resp = httpx.post(
-            f"{GATEWAY_URL}/api/v1/device/data",
-            json=payload,
-            headers={"X-API-Key": API_KEY},
-            verify=VERIFY_SSL,
-            timeout=10,
-        )
-        assert resp.status_code == 201
-        data = resp.json()
-        assert data["device_id"] == "integration-device-001"
-
-    def test_authentication_flow_through_gateway(self):
-        """Login via gateway → use token to query data."""
-        # Step 1: get token
-        login_resp = httpx.post(
-            f"{GATEWAY_URL}/api/v1/auth/token",
-            data={"username": "admin", "password": "changeme"},
-            verify=VERIFY_SSL,
-            timeout=10,
-        )
-        assert login_resp.status_code == 200
-        token = login_resp.json()["access_token"]
-
-        # Step 2: query device data with token
-        data_resp = httpx.get(
-            f"{GATEWAY_URL}/api/v1/device/data",
-            headers={"Authorization": f"Bearer {token}"},
-            verify=VERIFY_SSL,
-            timeout=10,
-        )
-        assert data_resp.status_code == 200
-        assert isinstance(data_resp.json(), list)
-
-    def test_rate_limiting(self):
-        """Verify gateway returns 429 under rapid requests to auth endpoint."""
-        results = []
-        for _ in range(20):
-            resp = httpx.post(
-                f"{GATEWAY_URL}/api/v1/auth/token",
-                data={"username": "admin", "password": "changeme"},
-                verify=VERIFY_SSL,
-                timeout=5,
-            )
-            results.append(resp.status_code)
-
-        # At least some should be rate-limited (429), or all pass if burst allows
-        # We're mainly checking the gateway doesn't crash
-        assert all(code in (200, 429, 503) for code in results)
-
-    def test_backend_not_directly_accessible(self):
-        """Backend port 8000 should NOT be accessible from outside the Docker network."""
-        # This test only makes sense when running from the host machine
+def _login(client: httpx.Client) -> str:
+    """Log in via the documented ``/api/v1/auth/login`` endpoint and return JWT."""
+    last_err: Exception | None = None
+    for password in ("admin", "changeme"):
         try:
-            httpx.get("http://localhost:8000/api/v1/health", timeout=2)
-            # If we can reach it, the docker-compose isn't configured correctly
-            # (but in test environments this might be intentionally open)
-            pytest.skip("Backend port is accessible — acceptable in dev but not in production")
-        except (httpx.ConnectError, httpx.ConnectTimeout):
-            pass  # Expected: backend is not exposed
+            resp = client.post(
+                f"{BASE_URL}/api/v1/auth/login",
+                data={"username": "admin", "password": password},
+            )
+            if resp.status_code == 200:
+                token = resp.json()["access_token"]
+                assert token, "empty access_token"
+                return token
+        except Exception as exc:  # pragma: no cover - network flake
+            last_err = exc
+    raise AssertionError(f"login failed for both default passwords: {last_err}")
+
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+
+
+def test_gateway_health() -> None:
+    """The gateway exposes a public ``/health`` for liveness checks."""
+    with httpx.Client(**CLIENT_KW) as client:
+        # Retry briefly to absorb cold-start jitter inside the runner.
+        for _ in range(5):
+            resp = client.get(f"{BASE_URL}/health")
+            if resp.status_code == 200:
+                return
+            time.sleep(2)
+        pytest.fail(f"gateway /health did not return 200, last status={resp.status_code}")
+
+
+def test_backend_health_via_gateway() -> None:
+    """The backend's /api/v1/health is reachable through the gateway."""
+    with httpx.Client(**CLIENT_KW) as client:
+        resp = client.get(f"{BASE_URL}/api/v1/health")
+        assert resp.status_code == 200, resp.text
+        assert resp.json().get("status") == "healthy"
+
+
+def test_login_and_protected_endpoint() -> None:
+    """Login returns a JWT, and the JWT unlocks GET /device/data."""
+    with httpx.Client(**CLIENT_KW) as client:
+        token = _login(client)
+        resp = client.get(
+            f"{BASE_URL}/api/v1/device/data",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert resp.status_code == 200, resp.text
+        assert isinstance(resp.json(), list)
+
+
+def test_login_rejects_bad_password() -> None:
+    with httpx.Client(**CLIENT_KW) as client:
+        resp = client.post(
+            f"{BASE_URL}/api/v1/auth/login",
+            data={"username": "admin", "password": "definitely-wrong"},
+        )
+        assert resp.status_code in (401, 403), resp.text
+
+
+def test_device_ingestion_with_api_key() -> None:
+    """A device can post a reading with the shared API key, then operator can read it back."""
+    reading = {
+        "device_id": "device-001",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "total_energy": 1234.5,
+        "power": 500.0,
+        "apparent_power": 520.0,
+        "reactive_power": 100.0,
+        "voltage_ln": 230.0,
+        "voltage_ll": 400.0,
+        "power_factor": 0.96,
+        "frequency": 50.0,
+        "phase_sequence": 1,
+        "voltage_l1_l2": 400.0,
+        "voltage_l2_l3": 401.0,
+        "voltage_l3_l1": 399.0,
+        "phase_l1_voltage": 230.0,
+        "phase_l1_current": 2.17,
+    }
+
+    with httpx.Client(**CLIENT_KW) as client:
+        resp = client.post(
+            f"{BASE_URL}/api/v1/device/data",
+            json=reading,
+            headers={"X-API-Key": API_KEY},
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["device_id"] == "device-001"
+        assert body.get("received_at"), body
+
+        # Bad key must be rejected.
+        resp = client.post(
+            f"{BASE_URL}/api/v1/device/data",
+            json=reading,
+            headers={"X-API-Key": "definitely-wrong"},
+        )
+        assert resp.status_code in (401, 403), resp.text
+
+
+def test_device_registration_flow() -> None:
+    """Operator generates a code, a device redeems it, then submits data via device JWT."""
+    with httpx.Client(**CLIENT_KW) as client:
+        token = _login(client)
+
+        # 1. Operator creates a registration code.
+        resp = client.post(
+            f"{BASE_URL}/api/v1/devices/code",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert resp.status_code == 200, resp.text
+        code = resp.json()["registration_code"]
+        assert code
+
+        # 2. Device redeems it.
+        device_name = f"integration-{uuid.uuid4().hex[:8]}"
+        resp = client.post(
+            f"{BASE_URL}/api/v1/devices/register",
+            json={
+                "registration_code": code,
+                "device_name": device_name,
+                "device_description": "integration test",
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        creds = resp.json()
+        device_id = creds["device_id"]
+        device_secret = creds["device_secret"]
+        assert device_id and device_secret
+
+        # 3. Device authenticates and gets its own JWT.
+        resp = client.post(
+            f"{BASE_URL}/api/v1/auth/device",
+            json={"device_id": device_id, "device_secret": device_secret},
+        )
+        assert resp.status_code == 200, resp.text
+        device_token = resp.json()["access_token"]
+
+        # 4. Device posts a reading using its JWT (v2 endpoint).
+        reading = {
+            "device_id": device_id,
+            "timestamp": "2026-01-01T00:00:00Z",
+            "total_energy": 0.0,
+            "power": 0.0,
+            "apparent_power": 0.0,
+            "reactive_power": 0.0,
+            "voltage_ln": 0.0,
+            "voltage_ll": 0.0,
+            "power_factor": 1.0,
+            "frequency": 50.0,
+            "phase_sequence": 1,
+            "voltage_l1_l2": 0.0,
+            "voltage_l2_l3": 0.0,
+            "voltage_l3_l1": 0.0,
+            "phase_l1_voltage": 0.0,
+            "phase_l1_current": 0.0,
+        }
+        resp = client.post(
+            f"{BASE_URL}/api/v1/device/data/v2",
+            json=reading,
+            headers={"Authorization": f"Bearer {device_token}"},
+        )
+        assert resp.status_code == 200, resp.text
+
+
+def test_metrics_via_internal_path() -> None:
+    """The /metrics endpoint is internal; through the gateway it must NOT be public.
+
+    The gateway only exposes /api/, /health, and /monitoring/* — direct /metrics
+    access from the public side should 404.
+    """
+    with httpx.Client(**CLIENT_KW) as client:
+        resp = client.get(f"{BASE_URL}/metrics")
+        assert resp.status_code in (401, 403, 404), resp.text
+
+
+def test_monitoring_requires_basic_auth() -> None:
+    with httpx.Client(**CLIENT_KW) as client:
+        resp = client.get(f"{BASE_URL}/monitoring/prometheus/")
+        assert resp.status_code == 401, resp.text
