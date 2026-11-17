@@ -13,7 +13,7 @@ env:
 jobs:
   build-and-release:
     name: Build ARM64 & Create Release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 

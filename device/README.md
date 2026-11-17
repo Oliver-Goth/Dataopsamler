@@ -62,6 +62,8 @@ The device **never** connects directly to a database. All data is sent to the ba
 
 ## Cross-Compilation for Raspberry Pi
 
+The CI and release ARM64 builds run on Ubuntu 24.04 to keep the cross-compilation packages on a stable Ubuntu release.
+
 ```bash
 rustup target add aarch64-unknown-linux-gnu
 cargo build --release --target aarch64-unknown-linux-gnu
