@@ -82,26 +82,28 @@ async fn health_returns_200() {
 // ── Auth ─────────────────────────────────────────────────────
 
 #[tokio::test]
-async fn login_success() {
+async fn login_returns_server_error_when_database_unavailable() {
     let server = test_app();
     let mut form = HashMap::new();
-    form.insert("username", "admin");
-    form.insert("password", "admin");
+    form.insert("username", "test-user");
+    form.insert("password", "test-password-long-enough");
     let res = server.post("/api/v1/auth/login").form(&form).await;
-    res.assert_status_ok();
-    let body: serde_json::Value = res.json();
-    assert!(body["access_token"].is_string());
-    assert_eq!(body["token_type"], "bearer");
+    res.assert_status_internal_server_error();
 }
 
 #[tokio::test]
-async fn login_bad_password() {
+async fn login_rejects_invalid_password_without_database() {
     let server = test_app();
-    let mut form = HashMap::new();
-    form.insert("username", "admin");
-    form.insert("password", "wrong");
-    let res = server.post("/api/v1/auth/login").form(&form).await;
-    res.assert_status_unauthorized();
+    for password in ["short".to_string(), "x".repeat(73), "a".repeat(16) + "\0"] {
+        let mut form = HashMap::new();
+        form.insert("username", "test-user");
+        form.insert("password", password.as_str());
+        server
+            .post("/api/v1/auth/login")
+            .form(&form)
+            .await
+            .assert_status_unauthorized();
+    }
 }
 
 // ── Device data (API key) ────────────────────────────────────
@@ -186,6 +188,41 @@ async fn get_data_with_jwt() {
     res.assert_status_ok();
     let body: Vec<serde_json::Value> = res.json();
     assert!(!body.is_empty());
+}
+
+#[tokio::test]
+async fn device_token_cannot_access_user_endpoints() {
+    let server = test_app();
+    for scope in [Some("device"), None] {
+        let token = create_access_token("test-secret", "device-test", 60, scope);
+        let (name, value) = auth_header(&token);
+        server
+            .get("/api/v1/device/data")
+            .add_header(name, value)
+            .await
+            .assert_status(http::StatusCode::FORBIDDEN);
+        let (name, value) = auth_header(&token);
+        server
+            .post("/api/v1/devices/code")
+            .add_header(name, value)
+            .await
+            .assert_status(http::StatusCode::FORBIDDEN);
+    }
+}
+
+#[tokio::test]
+async fn user_token_cannot_submit_device_reading() {
+    let server = test_app();
+    let token = user_token();
+    let mut reading = sample_reading();
+    reading["device_id"] = json!("admin");
+    let (name, value) = auth_header(&token);
+    server
+        .post("/api/v1/device/data/v2")
+        .add_header(name, value)
+        .json(&reading)
+        .await
+        .assert_status(http::StatusCode::FORBIDDEN);
 }
 
 // ── Registration flow ────────────────────────────────────────

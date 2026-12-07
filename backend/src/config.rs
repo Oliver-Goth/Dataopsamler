@@ -28,8 +28,14 @@ impl Config {
     pub fn from_env() -> Self {
         Self {
             app_name: env::var("APP_NAME").unwrap_or_else(|_| "IoT Platform API".into()),
-            secret_key: env::var("SECRET_KEY").unwrap_or_else(|_| "CHANGE-ME-IN-PRODUCTION".into()),
-            api_key: env::var("API_KEY").unwrap_or_else(|_| "CHANGE-ME-IN-PRODUCTION".into()),
+            secret_key: env::var("SECRET_KEY")
+                .ok()
+                .filter(|value| !value.is_empty())
+                .expect("SECRET_KEY must be set"),
+            api_key: env::var("API_KEY")
+                .ok()
+                .filter(|value| !value.is_empty())
+                .expect("API_KEY must be set"),
             access_token_expire_minutes: env::var("ACCESS_TOKEN_EXPIRE_MINUTES")
                 .ok()
                 .and_then(|v| v.parse().ok())
@@ -41,9 +47,10 @@ impl Config {
                 .split(',')
                 .map(|s| s.trim().to_string())
                 .collect(),
-            database_url: env::var("DATABASE_URL").unwrap_or_else(|_| {
-                "postgresql://Datacollector:Datacollector_pw@localhost:5432/Datacollector".into()
-            }),
+            database_url: env::var("DATABASE_URL")
+                .ok()
+                .filter(|value| !value.is_empty())
+                .expect("DATABASE_URL must be set"),
         }
     }
 }

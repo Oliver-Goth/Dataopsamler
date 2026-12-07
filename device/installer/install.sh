@@ -15,7 +15,7 @@
 #   7. Runtime binary downloaded, systemd service created, device starts
 #
 # Usage:
-#   curl -kfsSL -o install.sh https://46.225.130.195/downloads/install.sh
+#   curl --proto '=https' --proto-redir '=https' -fsSL -o install.sh https://your-domain.example/downloads/install.sh
 #   chmod +x install.sh && sudo ./install.sh
 #   — or —
 #   chmod +x install.sh && sudo ./install.sh
@@ -55,10 +55,10 @@ prompt() {
     local var_name="$1" prompt_text="$2" default="${3:-}"
     if [ -n "$default" ]; then
         read -rp "$(echo -e "${BOLD}${prompt_text}${NC} [${default}]: ")" value
-        eval "$var_name=\"${value:-$default}\""
+        printf -v "$var_name" '%s' "${value:-$default}"
     else
         read -rp "$(echo -e "${BOLD}${prompt_text}${NC}: ")" value
-        eval "$var_name=\"$value\""
+        printf -v "$var_name" '%s' "$value"
     fi
 }
 
@@ -66,7 +66,7 @@ prompt_secret() {
     local var_name="$1" prompt_text="$2"
     read -srp "$(echo -e "${BOLD}${prompt_text}${NC}: ")" value
     echo ""
-    eval "$var_name=\"$value\""
+    printf -v "$var_name" '%s' "$value"
 }
 
 confirm() {
@@ -120,6 +120,7 @@ gather_info() {
 
     prompt API_URL "  Backend API URL" "https://your-server.com"
     API_URL="${API_URL%/}"  # strip trailing slash
+    [[ "$API_URL" == https://* ]] || fail "Backend API URL must use HTTPS."
 
     echo ""
     echo -e "  ${CYAN}Device Identity${NC}"
@@ -217,7 +218,7 @@ register_device() {
     info "  Sending registration code to backend..."
 
     local response http_code body
-    response=$(curl -ksS -w "\n%{http_code}" \
+    response=$(curl --proto '=https' -sS -w "\n%{http_code}" \
         -X POST "${API_URL}/api/v1/devices/register" \
         -H "Content-Type: application/json" \
         -d "{\"registration_code\":\"${REG_CODE}\",\"device_name\":\"${DEVICE_NAME}\",\"device_description\":\"${DEVICE_DESC}\"}" \

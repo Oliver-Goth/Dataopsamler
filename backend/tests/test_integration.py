@@ -10,10 +10,8 @@ Required environment variables:
     INTEGRATION_TEST_URL  Base URL of the gateway (default ``https://localhost``)
     API_KEY               Device API key (must match the ``API_KEY`` baked into
                           the backend container's ``.env``).
-
-The default credentials are the in-memory demo user ``admin``/``admin`` (the
-DB-seeded user is ``admin``/``changeme``; the in-memory fallback used by the
-backend when the DB is unreachable accepts ``admin``/``admin``). Both are tried.
+    TEST_USER             Username of a manually provisioned test user.
+    TEST_PASSWORD         Password of that test user.
 """
 
 from __future__ import annotations
@@ -27,6 +25,8 @@ import pytest
 
 BASE_URL = os.environ.get("INTEGRATION_TEST_URL", "https://localhost").rstrip("/")
 API_KEY = os.environ.get("API_KEY", "ci-test-api-key")
+TEST_USER = os.environ.get("TEST_USER", "ci-login-test")
+TEST_PASSWORD = os.environ.get("TEST_PASSWORD", "ci-login-test-password")
 
 # The gateway uses a self-signed dev cert; skip TLS verification in CI.
 CLIENT_KW = {"verify": False, "timeout": 15.0, "follow_redirects": True}
@@ -37,20 +37,14 @@ pytestmark = pytest.mark.integration
 
 def _login(client: httpx.Client) -> str:
     """Log in via the documented ``/api/v1/auth/login`` endpoint and return JWT."""
-    last_err: Exception | None = None
-    for password in ("admin", "changeme"):
-        try:
-            resp = client.post(
-                f"{BASE_URL}/api/v1/auth/login",
-                data={"username": "admin", "password": password},
-            )
-            if resp.status_code == 200:
-                token = resp.json()["access_token"]
-                assert token, "empty access_token"
-                return token
-        except Exception as exc:  # pragma: no cover - network flake
-            last_err = exc
-    raise AssertionError(f"login failed for both default passwords: {last_err}")
+    resp = client.post(
+        f"{BASE_URL}/api/v1/auth/login",
+        data={"username": TEST_USER, "password": TEST_PASSWORD},
+    )
+    assert resp.status_code == 200, resp.text
+    token = resp.json()["access_token"]
+    assert token, "empty access_token"
+    return token
 
 
 # ---------------------------------------------------------------------------
@@ -94,9 +88,28 @@ def test_login_rejects_bad_password() -> None:
     with httpx.Client(**CLIENT_KW) as client:
         resp = client.post(
             f"{BASE_URL}/api/v1/auth/login",
-            data={"username": "admin", "password": "definitely-wrong"},
+            data={"username": TEST_USER, "password": "definitely-wrong"},
         )
-        assert resp.status_code in (401, 403), resp.text
+        assert resp.status_code == 401, resp.text
+
+
+def test_login_rejects_previous_password() -> None:
+    with httpx.Client(**CLIENT_KW) as client:
+        resp = client.post(
+            f"{BASE_URL}/api/v1/auth/login",
+            data={"username": TEST_USER, "password": "ci-login-test-old-password"},
+        )
+        assert resp.status_code == 401, resp.text
+
+
+@pytest.mark.parametrize("username", ["missing-test-user", "ci-disabled-test"])
+def test_login_rejects_missing_or_disabled_user(username: str) -> None:
+    with httpx.Client(**CLIENT_KW) as client:
+        resp = client.post(
+            f"{BASE_URL}/api/v1/auth/login",
+            data={"username": username, "password": TEST_PASSWORD},
+        )
+        assert resp.status_code == 401, resp.text
 
 
 def test_device_ingestion_with_api_key() -> None:

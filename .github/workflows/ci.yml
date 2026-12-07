@@ -208,16 +208,37 @@ jobs:
           POSTGRES_PASSWORD=testpassword
           DATABASE_URL=postgresql://iot_user:testpassword@postgres:5432/iot_platform
           DEBUG=true
-          MONITORING_USER=admin
-          MONITORING_PASSWORD=monitoring
-          GRAFANA_USER=admin
-          GRAFANA_PASSWORD=admin
+          MONITORING_USER=ci-monitoring-user
+          MONITORING_PASSWORD=ci-monitoring-password
+          GRAFANA_USER=ci-grafana-user
+          GRAFANA_PASSWORD=ci-grafana-password
           RUST_LOG=info
           EOF
           sed -i 's/^          //' .env
+          mkdir -p "$RUNNER_TEMP/iot-tls"
+          openssl req -x509 -nodes -days 1 -newkey rsa:2048 \
+            -keyout "$RUNNER_TEMP/iot-tls/server.key" \
+            -out "$RUNNER_TEMP/iot-tls/server.crt" \
+            -subj '/CN=localhost'
+          printf 'TLS_CERT_DIR=%s\n' "$RUNNER_TEMP/iot-tls" >> .env
       - name: Start full stack
         run: docker compose up -d --build --wait
         timeout-minutes: 10
+      - name: Provision isolated integration test users
+        run: |
+          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U iot_user -d iot_platform <<'SQL'
+          DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM users) THEN
+              RAISE EXCEPTION 'Fresh database must not contain default users';
+            END IF;
+          END $$;
+          SQL
+          printf 'ci-login-test\nci-login-test-old-password\nci-login-test-old-password\n' | bash backend/set-admin.sh
+          printf 'ci-login-test\nci-login-test-password\nci-login-test-password\n' | bash backend/set-admin.sh
+          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U iot_user -d iot_platform <<'SQL'
+          INSERT INTO users (username, password_hash, is_active) VALUES
+            ('ci-disabled-test', crypt('ci-login-test-password', gen_salt('bf', 12)), false);
+          SQL
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

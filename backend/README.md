@@ -18,7 +18,7 @@ IoT Platform API built with **Axum 0.8** on **Tokio**.
 ```bash
 # Run locally (needs Rust toolchain)
 cd backend
-cp ../.env.example .env   # or set SECRET_KEY / API_KEY env vars
+# Set SECRET_KEY, API_KEY, and DATABASE_URL in a private .env
 cargo run
 
 # Run tests

@@ -11,12 +11,17 @@ async fn login(
     State(state): State<AppState>,
     Form(form): Form<LoginForm>,
 ) -> Result<Json<TokenResponse>, StatusCode> {
-    let expected_pw = state
-        .demo_users
-        .get(&form.username)
-        .ok_or(StatusCode::UNAUTHORIZED)?;
-
-    if expected_pw != &form.password {
+    if !(16..=72).contains(&form.password.len()) || form.password.contains('\0') {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let valid =
+        crate::db::authenticate_user(&state.config.database_url, &form.username, &form.password)
+            .await
+            .map_err(|error| {
+                tracing::error!("user authentication database error: {error}");
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?;
+    if !valid {
         return Err(StatusCode::UNAUTHORIZED);
     }
 

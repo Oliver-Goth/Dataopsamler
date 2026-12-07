@@ -3,6 +3,29 @@
 
 use tokio_postgres::NoTls;
 
+/// Authenticate an active user against the database's bcrypt password hash.
+pub async fn authenticate_user(
+    database_url: &str,
+    username: &str,
+    password: &str,
+) -> Result<bool, tokio_postgres::Error> {
+    let (client, connection) = tokio_postgres::connect(database_url, NoTls).await?;
+    tokio::spawn(async move {
+        if let Err(e) = connection.await {
+            tracing::error!("database connection error: {e}");
+        }
+    });
+
+    let row = client
+        .query_opt(
+            "SELECT 1 FROM users WHERE username = $1 AND is_active \
+             AND password_hash = crypt($2, password_hash)",
+            &[&username, &password],
+        )
+        .await?;
+    Ok(row.is_some())
+}
+
 /// SQL init scripts, embedded at compile time and executed in order.
 const INIT_SCRIPTS: &[(&str, &str)] = &[
     (
