@@ -79,7 +79,7 @@ async fn submit_data_v2(
     let claims = verify_token(&state.config.secret_key, token).ok_or(StatusCode::UNAUTHORIZED)?;
 
     // Ensure the token subject matches the device_id in the payload.
-    if claims.sub != body.device_id {
+    if claims.scope.as_deref() != Some("device") || claims.sub != body.device_id {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -104,7 +104,10 @@ async fn get_data(
     Query(params): Query<DataQuery>,
 ) -> Result<Json<Vec<DeviceDataOut>>, StatusCode> {
     let token = extract_bearer(&headers)?;
-    verify_token(&state.config.secret_key, token).ok_or(StatusCode::UNAUTHORIZED)?;
+    let claims = verify_token(&state.config.secret_key, token).ok_or(StatusCode::UNAUTHORIZED)?;
+    if claims.scope.as_deref() != Some("user") {
+        return Err(StatusCode::FORBIDDEN);
+    }
 
     let readings = state.readings.read().await;
 

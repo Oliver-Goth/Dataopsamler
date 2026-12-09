@@ -6,19 +6,11 @@ FROM nginx:1.25-alpine
 # Install openssl + apache2-utils (htpasswd)
 RUN apk add --no-cache openssl apache2-utils
 
-# Create htpasswd for monitoring basic-auth (defaults: admin / monitoring)
-ARG MONITORING_USER=admin
-ARG MONITORING_PASSWORD=monitoring
-RUN htpasswd -cb /etc/nginx/.htpasswd "${MONITORING_USER}" "${MONITORING_PASSWORD}"
+# Generate monitoring credentials at container startup, not during the build.
+COPY monitoring-auth.sh /docker-entrypoint.d/40-monitoring-auth.sh
+RUN chmod +x /docker-entrypoint.d/40-monitoring-auth.sh
 
-# Generate self-signed TLS cert for development
-# In production, mount real certs via volumes or use cert-manager.
-RUN mkdir -p /etc/nginx/certs && \
-    openssl req -x509 -nodes -days 3650 \
-    -newkey rsa:2048 \
-    -keyout /etc/nginx/certs/server.key \
-    -out    /etc/nginx/certs/server.crt \
-    -subj   "/CN=iot-gateway/O=IoTPlatform/C=DK"
+RUN mkdir -p /etc/nginx/certs
 
 # Copy NGINX config (replaces default)
 COPY nginx.conf /etc/nginx/conf.d/default.conf

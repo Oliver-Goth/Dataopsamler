@@ -18,10 +18,17 @@ services:
     build:
       context: ./gateway
       dockerfile: Dockerfile
-      args:
-        MONITORING_USER: ${MONITORING_USER:-admin}
-        MONITORING_PASSWORD: ${MONITORING_PASSWORD:-monitoring}
     container_name: iot-gateway
+    environment:
+      MONITORING_USER: ${MONITORING_USER:?Set MONITORING_USER in .env}
+      MONITORING_PASSWORD: ${MONITORING_PASSWORD:?Set MONITORING_PASSWORD in .env}
+    volumes:
+      - type: bind
+        source: ${TLS_CERT_DIR:?Set TLS_CERT_DIR in .env}
+        target: /etc/nginx/certs
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "80:80"      # HTTP → redirect to HTTPS
       - "443:443"    # HTTPS — sole external entry point
@@ -50,7 +57,9 @@ services:
     env_file:
       - .env
     environment:
-      - DATABASE_URL=postgresql://iot_user:${POSTGRES_PASSWORD:-iot_dev_password}@postgres:5432/iot_platform
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY in .env}
+      - API_KEY=${API_KEY:?Set API_KEY in .env}
+      - DATABASE_URL=postgresql://iot_user:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/iot_platform
     depends_on:
       postgres:
         condition: service_healthy
@@ -76,13 +85,11 @@ services:
         # Same-origin path — gateway proxies /api/v1 to the backend.
         VITE_API_URL: /api/v1
     container_name: iot-frontend
-    ports:
-      - "8080:80"   # Direct browser access at http://localhost:8080
     expose:
       - "80"
     networks:
-      - frontend_net   # required so Docker can publish 8080 to the host
-      - backend_net    # so nginx can reach backend:8000 for /api/ proxy
+      - frontend_net
+      - backend_net
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1/ || exit 1"]
@@ -110,7 +117,7 @@ services:
       READING_INTERVAL: "5"
       # Talk to the backend over the internal network (no TLS hop needed).
       API_BASE_URL: http://backend:8000/api/v1
-      API_KEY: ${API_KEY:-change-me-to-a-device-api-key}
+      API_KEY: ${API_KEY:?Set API_KEY in .env}
     depends_on:
       backend:
         condition: service_healthy
@@ -124,16 +131,11 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: iot-postgres
-    # NO ports: — database not exposed externally
-    # NO ports: — database not exposed externally
     expose:
       - "5432"
-    ports:
-      # Dev-only pgAdmin access; remove in production
-      - "5432:5432"
     environment:
       POSTGRES_USER: iot_user
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iot_dev_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: iot_platform
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -185,19 +187,16 @@ services:
     restart: unless-stopped
 
   # ─────────────────────────────────────────────
-  # Grafana (internal — exposed on dev port 3001 optionally)
+  # Grafana (internal only)
   # ─────────────────────────────────────────────
   grafana:
     image: grafana/grafana:10.4.0
     container_name: iot-grafana
     expose:
       - "3000"
-    ports:
-      # Dev-only direct access; remove in production
-      - "3001:3000"
     environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:?Set GRAFANA_USER in .env}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD in .env}
       GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/monitoring/grafana/"
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
       GF_USERS_ALLOW_SIGN_UP: "false"
@@ -209,7 +208,6 @@ services:
       - prometheus
     networks:
       - monitoring_net
-      - frontend_net    # needed for host port mapping (dev access :3001)
     restart: unless-stopped
 networks:
   frontend_net:

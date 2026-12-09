@@ -36,22 +36,16 @@ pub struct AppState {
     pub registration_codes: Arc<RwLock<HashMap<String, RegistrationCode>>>,
     /// device_id → registered device metadata.
     pub registered_devices: Arc<RwLock<HashMap<String, RegisteredDevice>>>,
-    /// Static demo users (username → password hash/plain).
-    pub demo_users: HashMap<String, String>,
 }
 
 impl AppState {
     /// Build a new `AppState` from a `Config`.
     pub fn new(config: Config) -> Self {
-        let mut demo_users = HashMap::new();
-        demo_users.insert("admin".to_string(), "admin".to_string());
-
         Self {
             config,
             readings: Arc::new(RwLock::new(Vec::new())),
             registration_codes: Arc::new(RwLock::new(HashMap::new())),
             registered_devices: Arc::new(RwLock::new(HashMap::new())),
-            demo_users,
         }
     }
 }

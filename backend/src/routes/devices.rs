@@ -40,6 +40,9 @@ async fn create_code(
 ) -> Result<Json<GenerateCodeResponse>, StatusCode> {
     let token = extract_bearer(&headers)?;
     let claims = verify_token(&state.config.secret_key, token).ok_or(StatusCode::UNAUTHORIZED)?;
+    if claims.scope.as_deref() != Some("user") {
+        return Err(StatusCode::FORBIDDEN);
+    }
 
     let code = generate_code();
     let expires_in: u64 = 300; // 5 minutes

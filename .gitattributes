@@ -1,0 +1,3 @@
+backend/set-admin.sh text eol=lf
+gateway/monitoring-auth.sh text eol=lf
+device/installer/install.sh text eol=lf

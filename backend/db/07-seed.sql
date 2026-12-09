@@ -3,23 +3,14 @@
 -- =================================================================
 -- Requires: 01-extensions-roles.sql, 02-tables.sql
 --
--- Inserts default admin user and demo device.
+-- Inserts a demo device. Dashboard users must be created separately.
 -- Safe to re-run (uses ON CONFLICT DO NOTHING).
 --
 -- Usage:
 --   docker exec -i iot-postgres psql -U iot_user -d iot_platform < backend/db/07-seed.sql
 -- =================================================================
 
--- Default admin user (password: changeme) — CHANGE IN PRODUCTION
-INSERT INTO users (username, password_hash, display_name, role)
-VALUES (
-    'admin',
-    crypt('changeme', gen_salt('bf', 12)),
-    'Administrator',
-    'admin'
-) ON CONFLICT (username) DO NOTHING;
-
--- Default device (matches .env.example DEVICE_ID)
+-- Default demo device
 INSERT INTO devices (device_id, name, description)
 VALUES (
     'device-001',

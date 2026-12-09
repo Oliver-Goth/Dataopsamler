@@ -1,0 +1,37 @@
+/root
+total 88
+drwxr-xr-x 8 1001 1001  4096 Nov 17 18:36 .
+drwxr-xr-x 4 root root  4096 Jul 11 12:29 ..
+drwxr-xr-x 5 1001 1001  4096 Nov 17 18:36 Backend
+drwxr-xr-x 5 1001 1001  4096 Nov 17 18:36 device
+-rw-r--r-- 1 1001 1001  9239 Nov 17 18:36 docker-compose.yml
+drwxr-xr-x 2 1001 1001  4096 Nov 17 18:36 docs
+-rw-r--r-- 1 1001 1001   728 Nov 17 18:36 .env
+-rw-r--r-- 1 1001 1001  4924 Nov 17 18:36 error.log
+drwxr-xr-x 3 1001 1001  4096 Nov 17 18:36 frontend
+drwxr-xr-x 3 1001 1001  4096 Nov 17 18:36 gateway
+-rw-r--r-- 1 1001 1001   537 Nov 17 18:36 .gitignore
+drwxr-xr-x 4 1001 1001  4096 Nov 17 18:36 monitoring
+-rw-r--r-- 1 1001 1001 22343 Nov 17 18:36 README.md
+-rw-r--r-- 1 1001 1001  1015 Nov 17 18:36 -w
+[[.Names]]   [[.Status]]   [[.Ports]]
+[[.Names]]   [[.Status]]   [[.Ports]]
+[[.Names]]   [[.Status]]   [[.Ports]]
+[[.Names]]   [[.Status]]   [[.Ports]]
+[[.Names]]   [[.Status]]   [[.Ports]]
+[[.Names]]   [[.Status]]   [[.Ports]]
+[[.Names]]   [[.Status]]   [[.Ports]]
+[[.Names]]   [[.Status]]   [[.Ports]]
+
+
+
+
+
+CONTAINER ID    IMAGE                               COMMAND                     CREATED             STATUS                        PORTS                                                                            NAMES
+304fbcd2504d    dataopsamler-gateway                "/docker-entrypoint...."    About an hour ago   Up About an hour (healthy)    0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp     iot-gateway
+aec045e82268    dataopsamler-frontend               "/docker-entrypoint...."    About an hour ago   Up About an hour (healthy)    0.0.0.0:8080->80/tcp, [::]:8080->80/tcp                                          iot-frontend
+d2698a3da3cd    dataopsamler-backend                "backend"                   About an hour ago   Up About an hour (healthy)    8000/tcp                                                                         iot-backend
+0x71b87a3fdc    nginx/nginx-prometheus-exporter:1.1 "/usr/bin/nginx-prom..."    4 months ago        Up 4 months                   9113/tcp                                                                         iot-nginx-exporter
+1685929eae8c    grafana/grafana:10.4.0              "/run.sh"                   4 months ago        Up 4 months                   0.0.0.0:3001->3000/tcp, [::]:3001->3000/tcp                                      iot-grafana
+c8410e235d7a    postgres:16-alpine                  "docker-entrypoint.s..."    4 months ago        Up 4 months (healthy)         5432/tcp                                                                         iot-postgres
+b6f4e2bfcd5e    prom/prometheus:v2.51.0             "/bin/prometheus --c..."    4 months ago        Up 4 months                   9090/tcp                                                                         iot-prometheus
